@@ -20,3 +20,29 @@ Base: de38b818e6cfde3f30defb618c36a5deecd2d03a. Rama: feat/pago-suscripciones-dd
 - Los comprobantes son internos, no documentos tributarios. No hay renovación automática, reembolso automático ni liquidación bancaria.
 - No reconstruir condiciones históricas ausentes. No exponer tokens ni secretos; revisar también logs de producción.
 - Despliegue, smoke test, verificación del entorno y cierre Jira quedan pendientes de autorización y evidencia.
+
+## Validacion final de produccion
+
+Fecha: 28-11-2026.
+
+- Commit desplegado: 2ede502.
+- GitHub: main sincronizada.
+- Render: Deploy succeeded.
+- Vercel: Ready, Production Current.
+- Frontend publico: HTTP 200.
+- Backend: cuatro endpoints privados HTTP 401.
+- Proxy Vercel: cuatro endpoints privados HTTP 401.
+- Smoke test: 9/9 aprobado.
+- Pruebas locales: 1037/1037 aprobadas.
+- Sin nuevas migraciones.
+- Sin pagos reales ni modificaciones de datos durante el smoke test.
+
+### Limitaciones pendientes
+
+- Validacion comercial real con Transbank.
+- Verificacion del limite de recuperacion entre multiples procesos.
+- No se implementa renovacion automatica.
+- El comprobante contractual no constituye factura tributaria.
+- El smoke test no acredita un pago real en produccion.
+
+Estado: implementacion desplegada y validada tecnicamente.
