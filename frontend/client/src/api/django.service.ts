@@ -1,4 +1,17 @@
 import type {
+  SubscriptionQuote,
+  SubscriptionHistoryResponse,
+  SubscriptionReceivedResponse,
+  SubscriptionReceiptResponse,
+  SubscriptionRecoveryResponse,
+} from './subscriptionPayments';
+
+import {
+  assertSubscriptionOwner,
+  assertSubscriptionQuote,
+} from './subscriptionPayments';
+
+import type {
   DSubscriptionReportInput,
   DSubscriptionReportsResponse,
   DSubscriptionReportCreated,
@@ -515,6 +528,197 @@ export const DjangoApi = {
     ),
   cancelPago: (transactionId: number) =>
     ensureCsrf().then(() => request<{ ok: boolean }>(`/api/pago/cancelar/${transactionId}/`, { method: 'POST' })),
+
+  // DDPB-62: pagos privados de suscripciones.
+
+  subscriptionQuote: async (
+    ownerId: string,
+    subscriptionId: number,
+    signal?: AbortSignal,
+  ): Promise<SubscriptionQuote> => {
+    signal?.throwIfAborted();
+
+    const result = await request<SubscriptionQuote>(
+      `/api/subscription-payments/quote/?subscription_id=${subscriptionId}`,
+      {
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    return assertSubscriptionQuote(
+      result, ownerId, subscriptionId,
+    );
+  },
+
+  initSubscriptionPayment: async (
+    ownerId: string,
+    quote: SubscriptionQuote,
+    signal?: AbortSignal,
+  ): Promise<DPagoInit> => {
+    assertSubscriptionQuote(
+      quote, ownerId, quote.subscription_id,
+    );
+
+    signal?.throwIfAborted();
+
+    await ensureCsrf();
+
+    signal?.throwIfAborted();
+
+    const result = await request<DPagoInit>(
+      '/api/pago/',
+      {
+        method: 'POST',
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+        body: JSON.stringify({
+          subscription_id: quote.subscription_id,
+          quote_token: quote.quote_token,
+        }),
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    return result;
+  },
+
+  subscriptionHistory: async (
+    ownerId: string,
+    page = 1,
+    signal?: AbortSignal,
+  ): Promise<SubscriptionHistoryResponse> => {
+    signal?.throwIfAborted();
+
+    const result = await request<SubscriptionHistoryResponse>(
+      `/api/subscription-payments/history/?page=${page}&page_size=20`,
+      {
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    assertSubscriptionOwner(result, ownerId);
+
+    if (!Array.isArray(result.payments)) {
+      throw new Error('Historial de pagos invalido.');
+    }
+
+    return result;
+  },
+
+  subscriptionReceipt: async (
+    ownerId: string,
+    transactionId: number,
+    signal?: AbortSignal,
+  ): Promise<SubscriptionReceiptResponse> => {
+    signal?.throwIfAborted();
+
+    const result = await request<SubscriptionReceiptResponse>(
+      `/api/subscription-payments/receipt/?transaction_id=${transactionId}`,
+      {
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    assertSubscriptionOwner(result, ownerId);
+
+    if (
+      result.receipt_type !== 'subscription_contract' ||
+      result.tax_invoice !== false ||
+      result.receipt?.transaction_id !== transactionId
+    ) {
+      throw new Error('Comprobante no verificable.');
+    }
+
+    return result;
+  },
+
+  recoverSubscriptionPayment: async (
+    ownerId: string,
+    transactionId: number,
+    signal?: AbortSignal,
+  ): Promise<SubscriptionRecoveryResponse> => {
+    signal?.throwIfAborted();
+
+    await ensureCsrf();
+
+    signal?.throwIfAborted();
+
+    const result = await request<SubscriptionRecoveryResponse>(
+      '/api/subscription-payments/recover/',
+      {
+        method: 'POST',
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+        body: JSON.stringify({
+          transaction_id: transactionId,
+        }),
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    assertSubscriptionOwner(result, ownerId);
+
+    if (
+      result.code !== 'fulfilled' ||
+      result.transaction_id !== transactionId
+    ) {
+      throw new Error('Recuperacion no verificable.');
+    }
+
+    return result;
+  },
+
+  subscriptionReceived: async (
+    ownerId: string,
+    page = 1,
+    status: 'all' | 'active' | 'expired' = 'all',
+    search = '',
+    signal?: AbortSignal,
+  ): Promise<SubscriptionReceivedResponse> => {
+    signal?.throwIfAborted();
+
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: '20',
+      status,
+      q: search,
+    });
+
+    const result = await request<SubscriptionReceivedResponse>(
+      `/api/subscription-contracts/received/?${params.toString()}`,
+      {
+        cache: 'no-store',
+        signal,
+        headers: { 'X-Subscription-Owner': ownerId },
+      },
+    );
+
+    signal?.throwIfAborted();
+
+    assertSubscriptionOwner(result, ownerId);
+
+    if (!Array.isArray(result.contracts)) {
+      throw new Error('Contrataciones recibidas invalidas.');
+    }
+
+    return result;
+  },
 
   // Reportes privados de suscripciones.
   subscriptionReports: async (

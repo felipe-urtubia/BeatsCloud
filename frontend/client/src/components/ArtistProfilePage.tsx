@@ -1,3 +1,4 @@
+import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
 import {
   SubscriptionReportScope,
   SubscriptionReportForm,
@@ -506,6 +507,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
         {/* Tab 3: Subscriptions */}
         {activeTab === 'membresias' && isOwner && (
           <div className="mt-6 space-y-4">
+            {reportOwnerId && <SubscriptionHistoryDDPB62 key={reportOwnerId} ownerId={reportOwnerId} />}
             <SubscriptionReportScope ownerId={reportOwnerId}>
             <h3 className="text-lg font-bold text-white">
               Mis membresías

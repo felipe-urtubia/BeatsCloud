@@ -1,3 +1,4 @@
+import type { SubscriptionQuote } from '../api/subscriptionPayments';
 import type { DSubscriptionPlanInput, DSubscriptionPlanDetails } from '../api/types';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
@@ -153,7 +154,7 @@ interface AppContextType {
     subscriptionId: string,
     data: Partial<DSubscriptionPlanInput>,
   ) => Promise<void>;
-  purchaseSubscription: (subscription: ProducerSubscription) => Promise<WebpayCheckoutResult>;
+  purchaseSubscription: (quote: SubscriptionQuote, signal: AbortSignal) => Promise<WebpayCheckoutResult>;
   // ---- Integración backend (Sprint 1, modo hybrid) ----
   apiMode: ApiMode;            // modo efectivo; hybrid no cambia automáticamente a mock
   configuredMode: ApiMode;     // modo elegido por configuración, independiente del fallback
@@ -1766,11 +1767,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
-  const purchaseSubscription = (subscription: ProducerSubscription) =>
-    startWebpayCheckout(
-      () => withSync(() => DjangoApi.initPago(Number(subscription.id.replace(/^sus-/, '')))),
-      submitWebpayForm,
+  const purchaseSubscription = async (quote: SubscriptionQuote, signal: AbortSignal): Promise<WebpayCheckoutResult> => {
+    if (modeRef.current !== 'hybrid' || !currentUser || currentUser.role !== 'artista' ||
+        currentUser.id !== quote.owner_id || signal.aborted) {
+      return { status: 'error', message: 'La sesión de contratación no está habilitada.' };
+    }
+    return startWebpayCheckout(
+      () => DjangoApi.initSubscriptionPayment(quote.owner_id, quote, signal),
+      (url, token) => { signal.throwIfAborted(); submitWebpayForm(url, token); },
     );
+  };
 
   const downloadAuditionDemo = async (track: Track) => {
     if (modeRef.current === 'hybrid' && track.id.startsWith('dj-')) {

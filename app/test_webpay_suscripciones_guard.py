@@ -114,8 +114,21 @@ class WebpaySuscripcionesGuardTests(TestCase):
             "realizar_pago",
             kwargs={"suscripcion_id": self.plan.pk},
         )
+        from .subscription_quotes import create_quote
+
+        quote = create_quote(
+            self.comprador.pk,
+            self.plan,
+        )
+
         with patch("app.views.Transaction") as tx:
-            respuesta = self.client.post(url)
+            respuesta = self.client.post(
+                url,
+                {
+                    "quote_token": quote["quote_token"],
+                    "accept_terms": "yes",
+                },
+            )
             tx.assert_not_called()
 
         self.assertEqual(respuesta.status_code, 302)
@@ -138,10 +151,17 @@ class WebpaySuscripcionesGuardTests(TestCase):
     def iniciar_api(self):
         from django.test import RequestFactory
         from .api_shim import pago_init_api
+        from .subscription_quotes import create_quote
 
         request = RequestFactory().post(
             "/api/pago/init/",
-            {"subscription_id": self.plan.pk},
+            {
+                "subscription_id": self.plan.pk,
+                "quote_token": create_quote(
+                    self.comprador.pk,
+                    self.plan,
+                )["quote_token"],
+            },
             content_type="application/json",
         )
         request.user = self.comprador

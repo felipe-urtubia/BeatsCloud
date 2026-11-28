@@ -1,5 +1,7 @@
+import { SubscriptionCheckoutDDPB62 } from './SubscriptionCheckoutDDPB62';
+import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
 import { TrackCover } from './TrackCover';
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, Track, ProducerSubscription } from '../types';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
@@ -50,7 +52,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
     configuredMode,
     createSubscription,
     updateSubscription,
-    purchaseSubscription,
+    isSwitchingAccount,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'beats' | 'suscripciones' | 'ventas'>(initialTab);
@@ -66,7 +68,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
   const [planNotice, setPlanNotice] = useState<string | null>(null);
   const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
-  const [isProcessingSubscription, setIsProcessingSubscription] = useState(false);
+  const [checkoutSelection, setCheckoutSelection] = useState<{ ownerId: string; producerId: string; planId: string } | null>(null);
 
   // Target producer
   const targetUser: User = producerId
@@ -74,6 +76,9 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
     : (currentUser as User);
 
   const isOwner = currentUser?.id === targetUser.id;
+  const checkoutScope = configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'artista' && currentUser.hasProfile === true && activeTab === 'suscripciones' && checkoutSelection?.ownerId === currentUser.id && checkoutSelection?.producerId === targetUser.id ? checkoutSelection : null;
+  const isProcessingSubscription = checkoutScope !== null;
+  useLayoutEffect(() => { setCheckoutSelection(null); }, [currentUser?.id, targetUser.id, configuredMode, isSwitchingAccount, activeTab]);
 
   const producerTracks = tracks.filter((t) => t.producerId === targetUser.id);
   const producerSubscriptions = subscriptions.filter((s) => s.producerId === targetUser.id);
@@ -103,26 +108,12 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
 
     setSubscriptionError(null);
     if (configuredMode === 'hybrid') {
-      if (isProcessingSubscription) return;
-
-      setIsProcessingSubscription(true);
-
-      try {
-        const result = await purchaseSubscription(sub);
-
-        if (result.status === 'error') {
-          setSubscriptionError(result.message);
-        }
-      } catch (error) {
-        setSubscriptionError(
-          error instanceof Error
-            ? error.message
-            : 'No fue posible iniciar el pago con Webpay.'
-        );
-      } finally {
-        setIsProcessingSubscription(false);
+      if (isProcessingSubscription || isSwitchingAccount || currentUser.hasProfile !== true) return;
+      if (sub.producerId !== targetUser.id) {
+        setSubscriptionError('El plan no corresponde al productor seleccionado.');
+        return;
       }
-
+      setCheckoutSelection({ ownerId: currentUser.id, producerId: targetUser.id, planId: sub.id });
       return;
     }
     const ok = subscribeToProducer(sub);
@@ -541,6 +532,8 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
         {/* Tab 2: Subscriptions */}
         {activeTab === 'suscripciones' && (
           <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+            {checkoutScope && <SubscriptionCheckoutDDPB62 key={`${checkoutScope.ownerId}:${checkoutScope.producerId}:${checkoutScope.planId}`} {...checkoutScope} onClose={() => setCheckoutSelection(null)} />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
             {isOwner && configuredMode === 'hybrid' && currentUser?.role === 'productor' && (
               <form
                 id="subscription-plan-form"

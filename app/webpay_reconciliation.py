@@ -71,10 +71,8 @@ def _new_transaction(transaction_class=None, options_class=None):
 
 
 def _response_code(response):
-    try:
-        return int(_field(response, "response_code"))
-    except (TypeError, ValueError):
-        return None
+    value = _field(response, "response_code")
+    return value if type(value) is int else None
 
 
 def _response_status(response):
@@ -116,6 +114,12 @@ def _can_mark_cancelled(order, response, mode, now=None):
     now = now or timezone.now()
     status = _response_status(response)
     code = _response_code(response)
+
+    # Un codigo malformado no equivale a un codigo ausente.
+    raw_code = _field(response, "response_code")
+
+    if raw_code is not None and code is None:
+        return False
 
     if status == "FAILED":
         return code is not None and code != 0

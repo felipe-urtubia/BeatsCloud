@@ -1736,130 +1736,21 @@ def exito(request):
         )
         return retorno_revision()
 
-    webpay_transaction = conciliacion.order
-    response = conciliacion.response
-    token_ws = conciliacion.token
-
-    if response is None:
-        return retorno_revision()
+    from .subscription_fulfillment import fulfill_subscription
 
     try:
-        # El SDK puede entregar un dict u objeto dependiendo de la versión.
-        def tbk_value(name, default=None):
-            if isinstance(response, dict):
-                return response.get(name, default)
-            return getattr(response, name, default)
+        fulfill_subscription(
+            conciliacion.order,
+            conciliacion.token,
+            conciliacion.response,
+        )
 
-        response_code = tbk_value('response_code')
-        status = tbk_value('status')
-        buy_order = str(tbk_value('buy_order', ''))
-        session_id = str(tbk_value('session_id') or '').strip()
-        amount = tbk_value('amount')
-
-        try:
-            response_code_ok = int(response_code) == 0
-        except (TypeError, ValueError):
-            response_code_ok = False
-
-        if not response_code_ok or str(status).upper() != 'AUTHORIZED':
-            return _respuesta_retorno_webpay(
-                request, 'fracaso'
-            ) or redirect('cancelado')
-
-        # La orden ya fue identificada y validada por el servicio central.
-        # Se vuelve a leer para evitar trabajar con una instancia obsoleta.
-        webpay_transaction = WebpayTransaction.objects.filter(
-            buy_order=buy_order
-        ).first()
-
-        if webpay_transaction is None:
-            print("PAGO SUSCRIPCION: buy_order no encontrado:", buy_order)
-            return retorno_revision()
-
-        if webpay_transaction.archived_for_review:
-            print("WEBPAY: orden VIP archivada")
-            return retorno_revision()
-
-        try:
-            expected_amount = int(round(float(webpay_transaction.amount)))
-            paid_amount = int(round(float(amount)))
-        except (TypeError, ValueError):
-            print("PAGO SUSCRIPCION: monto inválido")
-            return retorno_revision()
-
-        if expected_amount != paid_amount:
-            print(
-                "PAGO SUSCRIPCION: monto no coincide.",
-                "Esperado:", expected_amount,
-                "Pagado:", paid_amount,
-            )
-            return retorno_revision()
-
-        stored_session_id = str(webpay_transaction.session_id or '').strip()
-
-        if not session_id or not stored_session_id or stored_session_id != session_id:
-            print("PAGO SUSCRIPCION: session_id no coincide")
-            return retorno_revision()
-
-        # En producción siempre debe existir y coincidir el token persistido.
-        if not token_ws or not webpay_transaction.webpay_token:
-            print("PAGO SUSCRIPCION: falta token local")
-            return retorno_revision()
-
-        if webpay_transaction.webpay_token != token_ws:
-            print("PAGO SUSCRIPCION: token no coincide")
-            return retorno_revision()
-
-        if webpay_transaction.suscripcion_id is None:
-            print("PAGO SUSCRIPCION: la transacción no tiene suscripción asociada")
-            return retorno_revision()
-
-        from django.db import transaction as db_transaction
-        from django.utils import timezone
-
-        with db_transaction.atomic():
-            orden = WebpayTransaction.objects.select_for_update().get(
-                pk=webpay_transaction.pk
-            )
-
-            if orden.archived_for_review:
-                print("WEBPAY: orden VIP archivada bajo bloqueo")
-                return retorno_revision()
-
-            if orden.status not in (
-                WebpayTransaction.ESTADO_PENDIENTE,
-                WebpayTransaction.ESTADO_AUTORIZADO,
-            ):
-                return retorno_revision()
-
-            if (
-                orden.user_id != webpay_transaction.user_id
-                or orden.suscripcion_id != webpay_transaction.suscripcion_id
-                or orden.amount != webpay_transaction.amount
-                or orden.webpay_token != token_ws
-            ):
-                return retorno_revision()
-
-            perfil = Usuario.objects.select_for_update().get(
-                user_id=orden.user_id
-            )
-
-            # ManyToMany: agregar otra vez no duplica la membresía.
-            perfil.sus.add(orden.suscripcion_id)
-
-            orden.status = WebpayTransaction.ESTADO_AUTORIZADO
-            if orden.fulfilled_at is None:
-                orden.fulfilled_at = timezone.now()
-
-            orden.save(update_fields=["status", "fulfilled_at"])
-
-        return _respuesta_retorno_webpay(
-            request, 'exito'
-        ) or render(request, 'app/exito.html')
-
-    except Exception as e:
-        print("ERROR CONFIRMANDO PAGO SUSCRIPCION:", repr(e))
+    except Exception:
         return retorno_revision()
+
+    return _respuesta_retorno_webpay(
+        request, 'exito'
+    ) or render(request, 'app/exito.html')
 
 
 @csrf_exempt
@@ -1950,10 +1841,10 @@ def exito_carrito(request):
 
         # Webpay Plus considera aprobada una operación con response_code 0
         # y estado AUTHORIZED.
-        try:
-            response_code_ok = int(response_code) == 0
-        except (TypeError, ValueError):
-            response_code_ok = False
+        response_code_ok = (
+            type(response_code) is int
+            and response_code == 0
+        )
 
         if not response_code_ok or str(status).upper() != 'AUTHORIZED':
             print("PAGO CARRITO RECHAZADO POR TRANSBANK")
@@ -2580,112 +2471,211 @@ def ingresar_suscripcion_view(request):
     return render(request, "app/ingresar_suscripcion.html")
 
 
+from django.views.decorators.cache import never_cache as _subscription_never_cache
+from django.views.decorators.csrf import csrf_protect as _subscription_csrf_protect
+
+
+@_subscription_never_cache
 @login_required
+@_subscription_csrf_protect
 def realizar_pago(request, suscripcion_id):
-    from django.http import HttpResponseForbidden, HttpResponseNotAllowed
+    import logging
+
+    from django.http import (
+        HttpResponse,
+        HttpResponseForbidden,
+        HttpResponseNotAllowed,
+    )
+
+    from .subscription_membership import has_active_subscription
+    from .subscription_quotes import (
+        QuoteError, create_quote, verify_quote,
+    )
+    from .webpay_checkout_guard import (
+        PaymentStartBlocked, create_pending_webpay_order,
+    )
+
+    def error(message, status=400):
+        return HttpResponse(
+            message,
+            status=status,
+            content_type="text/plain; charset=utf-8",
+        )
 
     if request.method not in ("GET", "POST"):
         return HttpResponseNotAllowed(["GET", "POST"])
 
-    perfil = Usuario.objects.filter(user=request.user).first()
+    perfil = Usuario.objects.filter(
+        user_id=request.user.pk,
+        user__is_active=True,
+        tipo_usu=Usuario.ARTISTA,
+        cuenta_cerrada_en__isnull=True,
+    ).first()
 
-    if perfil is None or perfil.tipo_usu != Usuario.ARTISTA:
+    if perfil is None:
         return HttpResponseForbidden(
-            "Solo los artistas pueden contratar membresías."
+            "Solo los artistas habilitados pueden contratar."
         )
 
     suscripcion = get_object_or_404(
-        Suscripcion,
+        Suscripcion.objects.select_related("user__user"),
         id_sus=suscripcion_id,
         activo=True,
         user__tipo_usu=Usuario.PRODUCTOR,
         user__user__is_active=True,
+        user__cuenta_cerrada_en__isnull=True,
     )
 
-    if suscripcion.user.user_id == request.user.id:
+    if suscripcion.user.user_id == request.user.pk:
         return HttpResponseForbidden(
             "No puedes contratar tu propio plan."
         )
 
-    from .subscription_membership import has_active_subscription
+    try:
+        active = has_active_subscription(
+            request.user.pk,
+            suscripcion.pk,
+        )
+    except (ValueError, TypeError, OverflowError):
+        return error(
+            "La contratacion existente requiere revision.",
+            409,
+        )
 
-    ya_suscrito = has_active_subscription(
-        request.user.pk, suscripcion.pk
-    )
-
-    if ya_suscrito:
+    if active:
         messages.info(
             request,
-            'Ya tienes una membresía activa para este plan.'
+            "Ya tienes una membresia activa para este plan.",
         )
         return redirect(
-            'perfil_productor1',
+            "perfil_productor1",
             username=suscripcion.user.user.username,
         )
 
-    if request.method == 'POST':
+    if request.method == "GET":
         try:
-            # Crear una instancia de WebpayTransaction y guardarla en la base de datos
-            from .webpay_checkout_guard import (
-                PaymentStartBlocked, create_pending_webpay_order,
+            quote = create_quote(
+                request.user.pk,
+                suscripcion,
             )
-            try:
-                transaction = create_pending_webpay_order(
-                    user=request.user,
-                    amount=int(round(float(suscripcion.precio))),
-                    suscripcion=suscripcion,
-                )
-            except PaymentStartBlocked as error:
-                messages.warning(request, str(error))
-                return redirect(
-                    'perfil_productor1',
-                    username=suscripcion.user.user.username,
-                )
-            # Obtener los datos necesarios de la transacción
-            buy_order = transaction.buy_order
-            session_id = transaction.session_id
-            return_url = request.build_absolute_uri(reverse('exito'))
-            amount = int(round(float(transaction.amount)))
+        except QuoteError as exc:
+            return error(str(exc), 409)
 
-            tx = Transaction(
-                options=WebpayOptions(
-                    commerce_code=settings.TRANSBANK_COMMERCE_CODE,
-                    api_key=settings.TRANSBANK_API_KEY,
-                    integration_type=settings.TRANSBANK_INTEGRATION_TYPE,
-                )
-            )
-
-            response = tx.create(
-                buy_order,
-                session_id,
-                amount,
-                return_url,
-            )
-            token_ws = response['token']
-            if not isinstance(token_ws, str) or not 1 <= len(token_ws) <= 255:
-                raise ValueError("Token Webpay invalido.")
-            transaction.webpay_token = token_ws
-            transaction.save(update_fields=["webpay_token"])
-            url_webpay = response['url']
-
-            # Realizar el proceso de pago con Transbank
-            context = {
+        return render(
+            request,
+            "app/suscripcion.html",
+            {
                 "suscripcion": suscripcion,
-                "buy_order": buy_order,
-                "session_id": session_id,
-                "amount": amount,
-                "return_url": return_url,
-                "token_ws": token_ws,
-                "url_webpay": url_webpay,
-                "transaction_id": transaction.id,
-            }
+                "quote": quote,
+            },
+        )
 
-            return render(request, 'app/pago.html', context)
-        except Exception as e:
-            print("ERROR PAGO SUSCRIPCION TRANSBANK:", repr(e))
-            return redirect('cancelado')
+    if set(request.POST) - {
+        "csrfmiddlewaretoken",
+        "quote_token",
+        "accept_terms",
+    }:
+        return error("Campos de contratacion invalidos.")
 
-    context = {
-        "suscripcion": suscripcion,
-    }
-    return render(request, 'app/suscripcion.html', context)
+    tokens = request.POST.getlist("quote_token")
+
+    if len(tokens) != 1 or not tokens[0]:
+        return error(
+            "Debes solicitar y confirmar una cotizacion."
+        )
+
+    if request.POST.getlist("accept_terms") != ["yes"]:
+        return error(
+            "Debes aceptar las condiciones comerciales."
+        )
+
+    token = tokens[0]
+
+    try:
+        terms = verify_quote(
+            token,
+            request.user.pk,
+            suscripcion,
+        )
+
+        order = create_pending_webpay_order(
+            user=request.user,
+            amount=terms["amount_clp"],
+            suscripcion=suscripcion,
+            quote_token=token,
+        )
+
+    except QuoteError as exc:
+        return error(
+            str(exc),
+            400 if exc.code == "invalid_quote" else 409,
+        )
+
+    except PaymentStartBlocked as exc:
+        messages.warning(request, str(exc))
+        return redirect(
+            "perfil_productor1",
+            username=suscripcion.user.user.username,
+        )
+
+    try:
+        return_url = request.build_absolute_uri(
+            reverse("exito")
+        )
+
+        amount = int(order.amount)
+
+        tx = Transaction(
+            options=WebpayOptions(
+                commerce_code=settings.TRANSBANK_COMMERCE_CODE,
+                api_key=settings.TRANSBANK_API_KEY,
+                integration_type=settings.TRANSBANK_INTEGRATION_TYPE,
+            )
+        )
+
+        response = tx.create(
+            order.buy_order,
+            order.session_id,
+            amount,
+            return_url,
+        )
+
+        token_ws = response["token"]
+
+        if not isinstance(token_ws, str) or not 1 <= len(token_ws) <= 255:
+            raise ValueError("Token Webpay invalido.")
+
+        order.webpay_token = token_ws
+
+        order.save(
+            update_fields=["webpay_token"]
+        )
+
+        url_webpay = response["url"]
+
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Inicio Webpay requiere revision. Tipo: %s",
+            type(exc).__name__,
+        )
+
+        return error(
+            "No se pudo confirmar el inicio de Webpay. "
+            "La orden requiere revision antes de reintentar.",
+            502,
+        )
+
+    return render(
+        request,
+        "app/pago.html",
+        {
+            "suscripcion": suscripcion,
+            "buy_order": order.buy_order,
+            "session_id": order.session_id,
+            "amount": amount,
+            "return_url": return_url,
+            "token_ws": token_ws,
+            "url_webpay": url_webpay,
+            "transaction_id": order.pk,
+        },
+    )

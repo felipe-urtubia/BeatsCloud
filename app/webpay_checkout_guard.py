@@ -6,6 +6,7 @@ from django.db import transaction
 from .models import HistorialCompra, Suscripcion, Track, Usuario, WebpayTransaction
 from .subscription_membership import has_active_subscription
 from .subscription_plans import validate_plan_duration
+from .subscription_quotes import verify_quote
 from secrets import token_hex as _webpay_session_token_hex
 
 
@@ -14,8 +15,19 @@ class PaymentStartBlocked(Exception):
 
 
 def create_pending_webpay_order(
-    *, user, amount, suscripcion=None, cart_snapshot=None
+    *, user, amount, suscripcion=None, cart_snapshot=None,
+    quote_token=None,
 ):
+    if suscripcion is None and quote_token is not None:
+        raise PaymentStartBlocked(
+            "Una cotizacion de suscripcion no corresponde al carrito."
+        )
+
+    if suscripcion is not None and quote_token is None:
+        raise PaymentStartBlocked(
+            "Debes confirmar una cotizacion antes de pagar."
+        )
+
     snapshot = list(cart_snapshot or [])
 
     if suscripcion is None:
@@ -100,7 +112,10 @@ def create_pending_webpay_order(
                     "Este plan ya no está disponible."
                 )
 
-            if not suscripcion.user.user.is_active:
+            if (
+                not suscripcion.user.user.is_active
+                or suscripcion.user.cuenta_cerrada_en is not None
+            ):
                 raise PaymentStartBlocked(
                     "Este productor ya no está disponible."
                 )
@@ -114,6 +129,14 @@ def create_pending_webpay_order(
                 raise PaymentStartBlocked(
                     "El plan no pertenece a un productor habilitado."
                 )
+
+            # DDPB-62: verificar las condiciones contra el plan
+            # recargado y bloqueado dentro de la transaccion.
+            verify_quote(
+                quote_token,
+                user.pk,
+                suscripcion,
+            )
 
             if suscripcion.precio <= 0 or amount != suscripcion.precio:
                 raise PaymentStartBlocked(

@@ -231,12 +231,40 @@
 
           <span class="summary-label">Detalle</span>
           <div class="summary-detail">
-            {{ suscripcion.detalle }}
+            {{ quote.title }}
           </div>
+
+          <span class="summary-label">Descripcion</span>
+          <div class="summary-detail">
+            {{ quote.description|default:"Sin descripcion adicional." }}
+          </div>
+
+          <span class="summary-label">Duracion</span>
+          <div class="summary-detail">
+            {{ quote.duration_count }}
+            {% if quote.duration_unit == "anios" %}
+              a&ntilde;o{{ quote.duration_count|pluralize:"s" }}
+            {% else %}
+              mes{{ quote.duration_count|pluralize:"es" }}
+            {% endif %}
+          </div>
+
+          <span class="summary-label">Beneficios incluidos</span>
+          <div class="summary-detail">
+            <ul>
+              {% for benefit in quote.benefits %}
+                <li>{{ benefit }}</li>
+              {% empty %}
+                <li>Sin beneficios adicionales especificados.</li>
+              {% endfor %}
+            </ul>
+          </div>
+
+          <p>Pago unico, sin renovacion automatica.</p>
 
           <div class="summary-price">
             <span>Total a pagar</span>
-            <strong>${{ suscripcion.precio }}</strong>
+            <strong>${{ quote.amount_clp }} CLP</strong>
           </div>
 
         </div>
@@ -252,6 +280,33 @@
 
         <form method="post" action="{% url 'realizar_pago' suscripcion.id_sus %}">
           {% csrf_token %}
+
+          <input
+            type="hidden"
+            name="quote_token"
+            value="{{ quote.quote_token }}"
+          >
+
+          <p class="small text-muted">
+            Cotizacion valida durante 10 minutos.
+          </p>
+
+          <div class="form-check mb-3">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              id="accept-subscription-terms"
+              name="accept_terms"
+              value="yes"
+              required
+            >
+            <label
+              class="form-check-label"
+              for="accept-subscription-terms"
+            >
+              Acepto el precio, la duracion y los beneficios.
+            </label>
+          </div>
           <button type="submit" class="btn btn-warning w-100">
             Continuar a Webpay
           </button>

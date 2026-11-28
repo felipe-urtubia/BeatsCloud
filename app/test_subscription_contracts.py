@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from .models import Suscripcion, Usuario, WebpayTransaction
+from .subscription_quotes import create_quote
 from .subscription_membership import (
     calculate_subscription_expiry,
     has_active_subscription,
@@ -178,14 +179,23 @@ class SubscriptionContractTests(TestCase):
 
     @patch("app.webpay_reconciliation.reconcile_stale_pending_for_user")
     def test_inactive_plan_cannot_be_purchased(self, reconcile):
+        inactive_plan_token = create_quote(
+            self.artist.pk,
+            self.plan,
+        )["quote_token"]
+
         self.plan.activo = False
         self.plan.save(update_fields=["activo"])
 
-        with self.assertRaises(PaymentStartBlocked):
+        with self.assertRaisesRegex(
+            PaymentStartBlocked,
+            "Este plan ya no",
+        ):
             create_pending_webpay_order(
                 user=self.artist,
                 amount=self.plan.precio,
                 suscripcion=self.plan,
+                quote_token=inactive_plan_token,
             )
 
         self.assertFalse(
@@ -201,6 +211,7 @@ class SubscriptionContractTests(TestCase):
             user=self.artist,
             amount=self.plan.precio,
             suscripcion=self.plan,
+            quote_token=create_quote(self.artist.pk, self.plan)["quote_token"],
         )
 
         self.assertEqual(
@@ -272,6 +283,7 @@ class SubscriptionContractTests(TestCase):
                 user=self.artist,
                 amount=self.plan.precio,
                 suscripcion=self.plan,
+                quote_token=create_quote(self.artist.pk, self.plan)["quote_token"],
             )
 
             # Una orden pendiente no activa la membresia.
@@ -348,6 +360,7 @@ class SubscriptionContractTests(TestCase):
                 user=self.artist,
                 amount=self.plan.precio,
                 suscripcion=self.plan,
+                quote_token=create_quote(self.artist.pk, self.plan)["quote_token"],
             )
 
             self.assertNotEqual(

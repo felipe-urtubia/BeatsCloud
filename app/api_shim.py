@@ -871,27 +871,115 @@ def _webpay_tx():
     )
 
 
+@never_cache
 def pago_init_api(request):
+    from .subscription_payment_requests import (
+        PaymentRequestError, parse_payment_request,
+    )
+    from .subscription_quotes import QuoteError, verify_quote
+
+    def payment_error(error, status):
+        return JsonResponse(
+            {"code": error.code, "detail": str(error)},
+            status=status,
+        )
+
+    def quote_error(error):
+        return payment_error(
+            error,
+            400 if error.code == "invalid_quote" else 409,
+        )
+
     if request.method != "POST":
         return _method_not_allowed(["POST"])
     if not request.user.is_authenticated:
         return _err("Autenticación requerida.", 401)
-    body = _json_body(request)
+    try:
+        payment_request = parse_payment_request(request)
+    except PaymentRequestError as error:
+        return payment_error(error, error.status)
+
+    expected_owner = request.headers.get("X-Subscription-Owner")
+    if (
+        expected_owner is not None
+        and expected_owner != str(request.user.pk)
+    ):
+        return JsonResponse(
+            {
+                "code": "identity_changed",
+                "detail": "La identidad de la sesion ha cambiado.",
+            },
+            status=409,
+        )
     suscripcion = None
     cart_snapshot = []
-    subscription_id = body.get("subscription_id")
-    if subscription_id is not None:
+    subscription_id = payment_request.subscription_id
+    if payment_request.is_subscription:
+
+        artist = Usuario.objects.filter(
+            user_id=request.user.pk,
+            user__is_active=True,
+            tipo_usu=Usuario.ARTISTA,
+            cuenta_cerrada_en__isnull=True,
+        ).exists()
+
+        if not artist:
+            return _err(
+                "Solo los artistas habilitados pueden contratar.",
+                403,
+            )
+
+        suscripcion = (
+            Suscripcion.objects
+            .select_related("user__user")
+            .filter(
+                pk=subscription_id,
+                activo=True,
+                user__tipo_usu=Usuario.PRODUCTOR,
+                user__user__is_active=True,
+                user__cuenta_cerrada_en__isnull=True,
+            )
+            .exclude(user__user_id=request.user.pk)
+            .first()
+        )
+
+        if suscripcion is None:
+            return JsonResponse(
+                {
+                    "code": "plan_unavailable",
+                    "detail": "La membresia no esta disponible.",
+                },
+                status=404,
+            )
+
         try:
-            suscripcion = Suscripcion.objects.select_related("user__user").get(pk=subscription_id)
-        except (Suscripcion.DoesNotExist, TypeError, ValueError):
-            return _err("Plan de suscripción no encontrado.", 404)
-        if suscripcion.user.user_id == request.user.id:
-            return _err("No puedes contratar tu propio plan.", 400)
+            terms = verify_quote(
+                payment_request.quote_token,
+                request.user.pk,
+                suscripcion,
+            )
+        except QuoteError as error:
+            return quote_error(error)
+
         from .subscription_membership import has_active_subscription
 
-        if has_active_subscription(request.user.pk, suscripcion.pk):
-            return _err("Ya tienes una membresía activa para este plan.", 409)
-        amount = int(round(float(suscripcion.precio)))
+        try:
+            active = has_active_subscription(
+                request.user.pk, suscripcion.pk,
+            )
+        except (ValueError, TypeError, OverflowError):
+            return _err(
+                "La contratacion existente requiere revision.",
+                409,
+            )
+
+        if active:
+            return _err(
+                "Ya tienes una membresia activa para este plan.",
+                409,
+            )
+
+        amount = terms["amount_clp"]
         return_view = "exito"
     else:
         perfil = Usuario.objects.filter(user=request.user).first()
@@ -936,7 +1024,13 @@ def pago_init_api(request):
             amount=amount,
             suscripcion=suscripcion,
             cart_snapshot=cart_snapshot,
+            **(
+                {"quote_token": payment_request.quote_token}
+                if payment_request.is_subscription else {}
+            ),
         )
+    except QuoteError as error:
+        return quote_error(error)
     except PaymentStartBlocked as error:
         return _err(str(error), 409)
     return_url = request.build_absolute_uri(f"{reverse(return_view)}?spa=1")

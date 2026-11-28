@@ -135,3 +135,53 @@ urlpatterns += [
         name="api_subscription_reports",
     ),
 ]
+
+
+# DDPB-62: cotizaciones privadas de suscripciones.
+from .subscription_payments_api import subscription_quote_api
+
+urlpatterns += [
+    path(
+        "api/subscription-payments/quote/",
+        subscription_quote_api,
+        name="api_subscription_quote",
+    ),
+]
+
+
+# DDPB-62: recuperacion privada de pagos.
+from .subscription_recovery_api import subscription_recover_api
+
+urlpatterns += [
+    path(
+        "api/subscription-payments/recover/",
+        subscription_recover_api,
+        name="api_subscription_recover",
+    ),
+]
+
+
+# DDPB-62: historial y comprobantes privados.
+from .subscription_history_api import (
+    subscription_history_api,
+    subscription_receipt_api,
+    subscription_received_api,
+)
+
+urlpatterns += [
+    path(
+        "api/subscription-payments/history/",
+        subscription_history_api,
+        name="api_subscription_history",
+    ),
+    path(
+        "api/subscription-payments/receipt/",
+        subscription_receipt_api,
+        name="api_subscription_receipt",
+    ),
+    path(
+        "api/subscription-contracts/received/",
+        subscription_received_api,
+        name="api_subscription_received",
+    ),
+]
