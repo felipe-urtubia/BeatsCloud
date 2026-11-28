@@ -215,7 +215,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </li>
             <li className="flex items-start gap-2.5">
               <span className="text-amber-400 font-bold">✓</span>
-              <span>Crea membresías y suscripciones VIP recurrentes para tus seguidores</span>
+              <span>Crea membresías y suscripciones VIP de pago por período para tus seguidores</span>
             </li>
             <li className="flex items-start gap-2.5">
               <span className="text-amber-400 font-bold">✓</span>
