@@ -52,6 +52,7 @@ async function scenario(name, active, wrongOwner, run) {
       if(p==='/api/catalogo/') return json({page_size:6,tracks:[],total_resultados:0,pagina_actual:1,total_paginas:1,tracks_comprados:[],generos:[]});
       if(p==='/api/carrito/') return json({items:[],subtotal:0,iva:0,total:0});
       if(p==='/api/subscription-reports/') return json({owner_id:owner,reports:[]});
+      if(p==='/api/suscripciones/' && active.id===43) return json([{id_sus:71,detalle:'Plan publicado DDPB62',precio:15000,descripcion:'Plan de prueba',beneficios:['Mezcla'],activo:true,duracion_cantidad:1,duracion_unidad:'meses',user:producer}]);
       if(['/api/suscripciones/','/api/mis-compras/','/api/mis-compras/confirmadas/','/api/mis-ventas/'].includes(p)) return json([]);
       return json({detail:'Unknown test endpoint'},404);
     }
@@ -87,8 +88,15 @@ try {
     await section.getByRole('alert').waitFor();
     assert.equal(await section.getByText(snapshot.detalle,{exact:true}).count(),0); assert.equal(mutations.length,0);
   });
-  await scenario('producer filters and search',producer,false,async ({section,requests,mutations})=>{
+  await scenario('producer layout, responsive filters and search',producer,false,async ({page,section,requests,mutations})=>{
     await section.getByText('Artista: '+artist.username,{exact:true}).waitFor();
+    const form=page.locator('#subscription-plan-form');
+    const plan=page.getByRole('heading',{name:'Plan publicado DDPB62',exact:true});
+    await form.waitFor(); await plan.waitFor();
+    assert.ok(await form.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('[aria-label="Contrataciones recibidas"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    assert.ok(await plan.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('[aria-label="Contrataciones recibidas"]')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Producer history overflows on mobile');
     await section.getByRole('combobox').selectOption('expired');
     await section.getByText('No hay operaciones para mostrar.').waitFor();
     await section.getByRole('combobox').selectOption('active');

@@ -77,20 +77,91 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
     } finally { if (!signal.aborted) { inFlight.current = false; setBusy(false); } }
   };
 
-  return <section aria-label={producer ? 'Contrataciones recibidas' : 'Historial de pagos de membresías'} className="col-span-full rounded-2xl border border-zinc-800 bg-[#14151f] p-5 space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-white">{producer ? 'Contrataciones recibidas' : 'Historial de pagos de membresías'}</h3><button type="button" disabled={busy || loading} onClick={() => setRevision(value => value + 1)} className={buttonClass}>Actualizar historial</button></div>
-    {producer && <><p className="text-xs text-zinc-400">Los importes contratados no representan liquidaciones bancarias netas.</p><form className="flex flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}>
-      <label className="text-sm text-zinc-300">Vigencia <select value={filter} onChange={event => { setPage(1); setFilter(event.target.value as Filter); }} className="rounded-lg bg-zinc-900 p-2 text-white"><option value="all">Todas</option><option value="active">Vigentes</option><option value="expired">Vencidas</option></select></label>
-      <input aria-label="Buscar contrataciones" value={searchInput} maxLength={100} onChange={event => setSearchInput(event.target.value)} placeholder="Artista, referencia o plan" className="rounded-lg bg-zinc-900 p-2 text-white"/><button type="submit" className={buttonClass}>Buscar</button>
-    </form></>}
+  if (producer) return (
+    <section aria-label="Contrataciones recibidas" className="col-span-full min-w-0 overflow-hidden rounded-3xl border border-zinc-800 bg-[#14151f]">
+      <div className="border-b border-zinc-800 bg-gradient-to-br from-amber-400/10 via-transparent to-transparent px-5 py-6 sm:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-amber-400">Gestión de membresías</p>
+            <h3 className="text-2xl font-bold tracking-tight text-white">Contrataciones recibidas</h3>
+            <p className="max-w-xl text-sm leading-relaxed text-zinc-400">Consulta los servicios contratados por tus artistas y sus condiciones originales.</p>
+          </div>
+          <button type="button" disabled={busy || loading} onClick={() => setRevision(value => value + 1)} className="rounded-xl border border-zinc-700 bg-zinc-900/60 px-4 py-2.5 text-sm font-semibold text-zinc-200 transition hover:border-amber-400/50 hover:text-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 disabled:opacity-40">Actualizar historial</button>
+        </div>
+      </div>
+      <div className="space-y-5 p-5 sm:p-8">
+        <form className="grid min-w-0 gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/30 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}>
+          <label className="min-w-0 space-y-2 text-xs font-medium text-zinc-400">
+            <span>Vigencia</span>
+            <select value={filter} onChange={event => { setPage(1); setFilter(event.target.value as Filter); }} className="block w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"><option value="all">Todas</option><option value="active">Vigentes</option><option value="expired">Vencidas</option></select>
+          </label>
+          <label className="min-w-0 space-y-2 text-xs font-medium text-zinc-400">
+            <span>Buscar contratación</span>
+            <input aria-label="Buscar contrataciones" value={searchInput} maxLength={100} onChange={event => setSearchInput(event.target.value)} placeholder="Artista, referencia o plan" className="block w-full min-w-0 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-amber-400 focus:outline-none" />
+          </label>
+          <button type="submit" className="rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-bold text-zinc-950 transition hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300">Buscar</button>
+        </form>
+        {loading && <p role="status" className="rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-300">Cargando historial...</p>}
+        {error && <p role="alert" className="break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">{error}</p>}
+        {!loading && !error && rows.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/20 px-5 py-10 text-center">
+            <div aria-hidden="true" className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-amber-400/20 bg-amber-400/10 text-amber-300">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+            </div>
+            <p className="font-semibold text-zinc-200">No hay operaciones para mostrar.</p>
+            <p className="mt-2 text-sm text-zinc-400">Las contrataciones confirmadas aparecerán aquí. Puedes ajustar los filtros para consultar otros resultados.</p>
+          </div>
+        )}
+        <div className="grid min-w-0 gap-4">
+          {rows.map(row => (
+            <article key={row.transaction_id} className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-950/30 p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-4">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <h4 className="break-words text-lg font-semibold text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</h4>
+                  {'buyer_username' in row && <p className="break-words text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}</span>
+                </div>
+                <div className="min-w-0 sm:text-right">
+                  <p className="text-xs text-zinc-400">Importe contratado</p>
+                  <p className="break-words text-xl font-bold tabular-nums text-amber-300">{amountLabel(row.amount_clp)}</p>
+                </div>
+              </div>
+              <dl className="grid min-w-0 grid-cols-1 gap-3 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                <div className="min-w-0"><dt className="text-xs text-zinc-500">Referencia</dt><dd className="mt-1 break-all text-zinc-200">{row.reference}</dd></div>
+                <div><dt className="text-xs text-zinc-500">Operación</dt><dd className="mt-1 text-zinc-200">{dateLabel(row.created_at)}</dd></div>
+                {row.period && <>
+                  <div><dt className="text-xs text-zinc-500">Duración</dt><dd className="mt-1 text-zinc-200">{row.period.duration_count} {row.period.duration_unit === 'anios' ? (row.period.duration_count === 1 ? 'año' : 'años') : row.period.duration_unit === 'meses' ? (row.period.duration_count === 1 ? 'mes' : 'meses') : row.period.duration_unit}</dd></div>
+                  <div><dt className="text-xs text-zinc-500">Inicio</dt><dd className="mt-1 text-zinc-200">{dateLabel(row.period.starts_at)}</dd></div>
+                  <div><dt className="text-xs text-zinc-500">Vencimiento</dt><dd className="mt-1 text-zinc-200">{dateLabel(row.period.expires_at)}</dd></div>
+                </>}
+              </dl>
+              <div className="space-y-2 border-t border-zinc-800 pt-4 text-sm text-zinc-300">
+                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-400">Condiciones originales</p>
+                {row.snapshot ? <>
+                  <p className="whitespace-pre-wrap break-words leading-relaxed">{row.snapshot.descripcion}</p>
+                  {row.snapshot.beneficios.length > 0 && <ul className="grid min-w-0 gap-2 sm:grid-cols-2">{row.snapshot.beneficios.map((benefit, i) => <li key={i} className="flex min-w-0 items-start gap-2"><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"/><span className="min-w-0 break-words">{benefit}</span></li>)}</ul>}
+                </> : <p className="text-zinc-400">Condiciones originales no disponibles. No se reemplazan por las del plan actual.</p>}
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+          <p className="text-xs leading-relaxed text-zinc-400">Los importes contratados no representan liquidaciones bancarias netas.</p>
+          <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={page <= 1 || loading || busy} onClick={() => setPage(value => value - 1)} className={buttonClass}>Anterior</button><span className="text-sm tabular-nums text-zinc-400">Página {page}</span><button type="button" disabled={!more || loading || busy || page >= 1000} onClick={() => setPage(value => value + 1)} className={buttonClass}>Siguiente</button></div>
+        </div>
+      </div>
+    </section>
+  );
+
+  return <section aria-label="Historial de pagos de membresías" className="col-span-full rounded-2xl border border-zinc-800 bg-[#14151f] p-5 space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-white">Historial de pagos de membresías</h3><button type="button" disabled={busy || loading} onClick={() => setRevision(value => value + 1)} className={buttonClass}>Actualizar historial</button></div>
     {loading && <p role="status" className="text-zinc-300">Cargando historial...</p>}
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <div role="status" className="text-green-300 text-sm space-y-2"><p>{notice}</p><button type="button" onClick={() => window.location.reload()} className={buttonClass}>Actualizar perfil</button></div>}
     {!loading && !error && rows.length === 0 && <p className="text-zinc-400">No hay operaciones para mostrar.</p>}
     {rows.map(row => <article key={row.transaction_id} className="rounded-xl border border-zinc-800 p-4 space-y-3">
-      {producer && 'buyer_username' in row && <p className="text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
       <ContractDetails row={row}/>
-      {!producer && <div className="flex flex-wrap gap-2">{row.period && row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(row, false)} className={buttonClass}>Ver comprobante</button>}{row.can_recover && <button type="button" disabled={busy} onClick={() => void act(row, true)} className={buttonClass}>Recuperar pago</button>}</div>}
+      <div className="flex flex-wrap gap-2">{row.period && row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(row, false)} className={buttonClass}>Ver comprobante</button>}{row.can_recover && <button type="button" disabled={busy} onClick={() => void act(row, true)} className={buttonClass}>Recuperar pago</button>}</div>
     </article>)}
     {receipt && <section aria-label="Comprobante de contratación" className="rounded-xl border border-amber-500/40 p-4 space-y-3"><h4 className="font-bold text-white">Comprobante de contratación</h4><p className="text-xs text-zinc-400">Comprobante interno; no es una factura tributaria.</p><ContractDetails row={receipt}/><button type="button" onClick={() => setReceipt(null)} className={buttonClass}>Cerrar comprobante</button></section>}
     <div className="flex items-center justify-between"><button type="button" disabled={page <= 1 || loading || busy} onClick={() => setPage(value => value - 1)} className={buttonClass}>Anterior</button><span className="text-sm text-zinc-400">Página {page}</span><button type="button" disabled={!more || loading || busy || page >= 1000} onClick={() => setPage(value => value + 1)} className={buttonClass}>Siguiente</button></div>

@@ -533,7 +533,6 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
         {activeTab === 'suscripciones' && (
           <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-6">
             {checkoutScope && <SubscriptionCheckoutDDPB62 key={`${checkoutScope.ownerId}:${checkoutScope.producerId}:${checkoutScope.planId}`} {...checkoutScope} onClose={() => setCheckoutSelection(null)} />}
-            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
             {isOwner && configuredMode === 'hybrid' && currentUser?.role === 'productor' && (
               <form
                 id="subscription-plan-form"
@@ -795,6 +794,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
                 );
               })
             )}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
           </div>
         )}
 

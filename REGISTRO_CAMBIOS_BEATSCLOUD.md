@@ -5481,3 +5481,32 @@ la suscripcion para darle un valor.
   cobertura anterior y no se suman nuevamente al total general.
 
 Estado: cierre tecnico completado.
+
+
+---
+
+## 28-11-2026 - MEJORA VISUAL - CONTRATACIONES RECIBIDAS
+
+### Mejoras implementadas
+
+- Historial de contrataciones ubicado debajo de los planes.
+- Rediseno visual acorde con la identidad de BeatsCloud.
+- Tarjetas comerciales con importes destacados.
+- Indicadores de vigencia diferenciados.
+- Filtros y buscador adaptables.
+- Condiciones originales organizadas.
+- Paginacion mejorada.
+- Historial del artista conservado.
+
+### Validacion
+
+- Frontend: 85/85 pruebas aprobadas.
+- Navegador: 4/4 pruebas aprobadas.
+- TypeScript y Vite: compilacion aprobada.
+- Validacion visual local satisfactoria.
+- Sin cambios en backend ni PostgreSQL.
+- Sin nuevas migraciones ni dependencias.
+- Sin pagos reales.
+- Despliegue de esta mejora pendiente de verificar.
+
+Estado: mejora visual implementada y validada localmente.
