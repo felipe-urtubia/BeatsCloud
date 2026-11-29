@@ -6010,3 +6010,150 @@ Pendientes:
 - Integracion conjunta de mejoras en main.
 - Despliegue final en Render y Vercel.
 - Validacion funcional en produccion.
+
+
+---
+
+## 29-11-2026 - MEJORA 7 - SEGUNDA LIMPIEZA SEGURA
+
+### Objetivo
+
+- Eliminar recursos antiguos sin consumidores.
+- Reducir importaciones y funciones obsoletas.
+- Mantener las funcionalidades y seguridad existentes.
+- Proteger archivos multimedia, datos y configuraciones.
+
+### Auditoria
+
+- Revision del commit ced6500 en GitHub.
+- Comprobacion local de referencias.
+- Analisis de 242 funciones Python.
+- Analisis de 96 exportaciones frontend.
+- Auditoria de 166 rutas Django.
+- Comparacion estructural mediante AST.
+- Comparacion SHA-256 de la compilacion frontend.
+
+### Archivos eliminados
+
+- app/static/app/css/login.css
+- app/static/app/css/perfil_productor.css
+- app/static/app/css/subir.css
+- app/static/app/js/audioplayer.js
+- app/templates/registration/password_reset_confirm.html
+- app/templates/registration/password_reset_email.html
+- app/templates/registration/recuperar_contrasena.html
+- frontend/client/tailwind.config.js
+
+Total: 8 archivos eliminados.
+
+Las plantillas activas de recuperacion de cuentas
+permanecen disponibles.
+
+Se conserva Tailwind CSS 4 mediante Vite.
+Los 15 archivos compilados permanecen identicos
+byte a byte tras eliminar la configuracion antigua.
+
+### Depuracion de importaciones Python
+
+- views.py: de 94 a 59 importaciones.
+- api_shim.py: de 54 a 53 importaciones.
+- 31 importaciones repetidas eliminadas.
+- 4 importaciones sin uso eliminadas.
+- 1 importacion sombreada eliminada.
+- Total: 36 importaciones Python eliminadas.
+- 13 nombres conservados por precaucion.
+- Funciones y clases conservadas durante esta etapa.
+
+### Funciones obsoletas eliminadas
+
+- api_shim._owned_track_or_404
+- audioFullUrl
+- audioPreviewUrl
+- mapVentaToCartItem
+- mapHistorialCompra
+
+### Constantes e importaciones TypeScript
+
+- Eliminada constante TIPO_USU.
+- Conservado tipo TipoUsu.
+- Eliminadas importaciones DVenta y DHistorialCompra
+  exclusivamente en mappers.ts.
+- Conservadas las interfaces DTO originales.
+
+### Funcionalidades protegidas
+
+- Reproduccion completa y previews.
+- Descargas protegidas.
+- Historial de compras confirmadas.
+- Historial de ventas.
+- Edicion y eliminacion segura de pistas.
+- Licencias comerciales.
+- Recuperacion de contrasenas.
+- Selector de cuentas y suscripciones.
+- Pagos Webpay y reportes de incumplimiento.
+- Archivos multimedia y almacenamiento Cloudflare R2.
+
+### Validacion integral
+
+- Django: 926/926.
+- React: 97/97.
+- Selector de cuentas: 4/4.
+- Suscripciones: 4/4.
+- Portadas automaticas: 3/3.
+- Retornos Webpay: 8/8.
+- Reportes de incumplimiento: 8/8.
+- Integracion DDPB62: 1/1.
+
+TOTAL: 1051/1051 pruebas aprobadas.
+
+- Suite Django: 359.136 segundos.
+- Integracion DDPB62: 15.223 segundos.
+- 17 comprobaciones de bloqueo PostgreSQL.
+- Reportes independientes: HTTP 201 y 201.
+- Reportes simultaneos duplicados: HTTP 201 y 409.
+- Base de pruebas PostgreSQL independiente.
+- Webpay simulado, sin cobros comerciales reales.
+- 1950 modulos compilados mediante Vite.
+- 15 archivos compilados identicos mediante SHA-256.
+- Django system check sin problemas.
+- Sin nuevas migraciones.
+- Advertencia staticfiles ausente no bloqueante.
+- Git diff check aprobado.
+
+### Resultado de la septima mejora
+
+- 8 archivos obsoletos eliminados.
+- 5 funciones obsoletas eliminadas.
+- 1 constante obsoleta eliminada.
+- 38 importaciones eliminadas.
+- 12 archivos afectados antes de documentar.
+- 209 lineas eliminadas y 3 insertadas.
+- Reduccion neta de 206 lineas.
+
+### Balance acumulado de ambas limpiezas
+
+- 17 archivos obsoletos eliminados.
+- 10 funciones obsoletas eliminadas.
+- 2 constantes obsoletas eliminadas.
+- 38 importaciones eliminadas.
+- 1419 lineas eliminadas antes de documentacion.
+- 203 archivos temporales eliminados previamente.
+- 166 rutas conservadas.
+- Ninguna cancion ni imagen eliminada.
+- Sin eliminacion de migraciones ni dependencias.
+
+### Estado
+
+Septima mejora implementada y validada localmente.
+
+Rama: feat/limpieza-adicional.
+Base: ced6500.
+
+El proyecto conserva las seis mejoras anteriores.
+
+Pendientes:
+
+- Confirmar respaldo remoto de esta rama.
+- Integracion conjunta en main.
+- Despliegue definitivo en Render y Vercel.
+- Validacion funcional en produccion.

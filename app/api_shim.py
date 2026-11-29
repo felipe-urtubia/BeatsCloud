@@ -31,7 +31,6 @@ import hashlib
 import hmac
 import logging
 import mimetypes
-import random
 import secrets
 from io import BytesIO
 
@@ -267,14 +266,6 @@ def ser_comentario(c: Comentario):
     }
 
 
-def _owned_track_or_404(track_id, user):
-    """Misma guarda que eliminar_track/editar_track de views.py."""
-    t = Track.objects.filter(id_track=track_id).first()
-    if t is None:
-        return None, _err("Track no encontrado.", 404)
-    if t.usuario.user_id != getattr(user, "id", None):
-        return None, _err("No tienes permisos sobre este track.", 403)
-    return t, None
 
 
 # --------------------------------------------------------------------------

@@ -6,58 +6,37 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.models import User
 from django.shortcuts import render, redirect
 from django.http import FileResponse
-from django.contrib.sessions.models import Session
-from pyexpat.errors import messages
-from django.shortcuts import redirect, render
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import logout as auth_logout
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.hashers import make_password, check_password
-from django.shortcuts import render, redirect,  HttpResponseRedirect
+from django.shortcuts import HttpResponseRedirect
 from django.contrib.auth.views import PasswordResetView
 from django.urls import reverse
 from .forms import RegistroUsuarioForm, TrackForm
-from django.contrib.auth.models import User
 from .models import Genero_Musical, Usuario, Track, Comentario, Venta, HistorialCompra, Carrito, Compra, Suscripcion, HistorialVenta
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from .forms import UsuarioUpdateForm
 import mutagen
 from django.db.models import Q
 from django.core.paginator import Paginator
-from django.shortcuts import render, get_object_or_404
-from django.urls import reverse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_GET
 from django.contrib.auth.forms import PasswordResetForm
-from django.contrib.auth.forms import PasswordResetForm, SetPasswordForm
-from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth import get_user_model
-from django.contrib import messages
-from django.shortcuts import render, redirect
-import stripe
 from django.conf import settings
 from django.template.loader import render_to_string
 from transbank import webpay
 from transbank.common import options
 from django.db import transaction
-from .models import Usuario, Venta, HistorialCompra
 # Create your views here.
-from django.shortcuts import render, redirect
 from django.views.decorators.csrf import csrf_exempt
-from transbank.error.transbank_error import TransbankError
 from transbank.webpay.webpay_plus.transaction import Transaction
-from .models import Venta
-from transbank.error.transbank_error import TransbankError
-from transbank.webpay.webpay_plus.transaction import Transaction, WebpayOptions
+from transbank.webpay.webpay_plus.transaction import WebpayOptions
 
 
-from django.shortcuts import render, redirect
-from django.contrib.auth.decorators import login_required
-from django.urls import reverse
-from .models import Usuario, Venta, HistorialCompra, Compra
 import random
-from django.db import transaction
 from .models import WebpayTransaction
 
 import uuid

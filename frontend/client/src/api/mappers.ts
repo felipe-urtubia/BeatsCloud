@@ -23,9 +23,7 @@ import type {
 import type {
   DTrack,
   DUser,
-  DVenta,
   DHistorialVenta,
-  DHistorialCompra,
   DCompraConfirmada,
   DComentario,
   DSuscripcion,
@@ -35,8 +33,6 @@ import type {
 const DJANGO_BASE: string = (((import.meta as any).env?.VITE_DJANGO_URL as string | undefined) ?? '').replace(/\/$/, ''); // '' = mismo origen (proxy de Vite)
 
 /** Rutas protegidas confirmadas en app/urls.py — el <audio> apunta aquí, no a /media/. */
-export const audioFullUrl = (idTrack: number) => `${DJANGO_BASE}/track/${idTrack}/reproducir/`;
-export const audioPreviewUrl = (idTrack: number) => `${DJANGO_BASE}/track/${idTrack}/preview/`;
 // Espejo de las rutas que expone api_shim.py para el SPA (prefijo /api/)
 export const apiAudioFullUrl = (idTrack: number) => `${DJANGO_BASE}/api/track/${idTrack}/reproducir/`;
 export const apiAudioPreviewUrl = (idTrack: number) => `${DJANGO_BASE}/api/track/${idTrack}/preview/`;
@@ -156,9 +152,6 @@ function beatTypeFromGenre(g: string): Track['audioBeatType'] {
   return 'boom_bap';
 }
 
-export function mapVentaToCartItem(d: DVenta, track: Track) {
-  return { track, addedAt: d.fecha };
-}
 
 export function mapHistorialVenta(d: DHistorialVenta): SaleRecord {
   return {
@@ -177,22 +170,6 @@ export function mapHistorialVenta(d: DHistorialVenta): SaleRecord {
   } as unknown as SaleRecord;
 }
 
-export function mapHistorialCompra(d: DHistorialCompra, buyerUserId: string): PurchaseRecord {
-  return {
-    id: `sc-${d.id}`,
-    userId: buyerUserId,
-    trackId: slug(d.track.id_track),
-    trackTitle: d.track.nombre_track,
-    producerName: d.track.usuario.nombre_artistico || d.track.usuario.username,
-    amount: d.track.precio,
-    date: d.fecha_compra,
-    purchasedAt: d.fecha_compra, // alias decorativo
-    buyOrder: `WEBPAY-${d.id}`,
-    receiptCode: `WEBPAY-${d.id}`,
-    downloadUrl: apiDownloadUrl(d.track.id_track),
-    licenseType: 'comercial_wav_stems',
-  } as unknown as PurchaseRecord;
-}
 
 export function mapCompraConfirmada(d: DCompraConfirmada, buyerUserId: string): PurchaseRecord {
   return {

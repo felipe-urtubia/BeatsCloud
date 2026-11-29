@@ -8,7 +8,6 @@
 export type DjangoUserId = number;
 
 /** app.models.Usuario.tipo_usu */
-export const TIPO_USU = { ARTISTA: 1, PRODUCTOR: 2 } as const;
 export type TipoUsu = 1 | 2;
 
 /** django.contrib.auth.User + perfil Usuario (payload combinado) */
