@@ -6,6 +6,7 @@ import { useApp } from '../context/AppContext';
 import { User, Track, ProducerSubscription } from '../types';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
 import { ProfileEditForm } from './ProfileEditForm';
+import { ProfileBanner } from './ProfileBanner';
 import {
   Play,
   Pause,
@@ -252,11 +253,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
     <div className="pb-32">
       {/* Cover Banner */}
       <div className="relative h-64 sm:h-80 rounded-3xl overflow-hidden shadow-2xl border border-zinc-800">
-        <img
-          src={targetUser.bannerUrl}
-          alt={targetUser.artistName}
-          className="w-full h-full object-cover"
-        />
+        <ProfileBanner src={targetUser.bannerUrl} name={targetUser.artistName} />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0e0f15] via-[#0e0f15]/50 to-transparent" />
       </div>
 

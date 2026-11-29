@@ -32,6 +32,7 @@ import {
   mapTrack,
   mapUser,
   profileAvatarUrl,
+  profileBannerUrl,
   djangoId,
 } from '../api/mappers';
 import { startWebpayCheckout, submitWebpayForm } from '../api/webpayCheckout.mjs';
@@ -1673,7 +1674,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       role,
       bio: role === 'productor' ? 'Nuevo productor musical en BeatsCloud.' : 'Nuevo artista independiente en BeatsCloud.',
       avatarUrl: profileAvatarUrl(),
-      bannerUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&auto=format&fit=crop&q=80',
+      bannerUrl: profileBannerUrl(),
       purchasedTrackIds: [],
       likedTrackIds: [],
       subscriptions: [],

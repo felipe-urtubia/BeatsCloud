@@ -5673,3 +5673,110 @@ Pendiente: integracion y despliegue conjunto.
 
 Estado: mejoras acumuladas y validadas localmente.
 Pendiente: despliegue conjunto en produccion.
+
+
+---
+
+## 28-11-2026 23:25 - MEJORA 4 - PORTADA PREDETERMINADA
+
+### Problema identificado
+
+- Los perfiles sin imagen de fondo mostraban
+  una imagen rota en la parte superior.
+- Se detecto durante la revision visual
+  del avatar predeterminado.
+
+### Solucion implementada
+
+- Portada automatica para artistas y productores.
+- Compatible con usuarios nuevos y existentes.
+- No requiere subir imagen durante el registro.
+- No requiere configurar manualmente el perfil.
+- Conservacion de portadas personalizadas.
+- Sustitucion automatica de portadas que no cargan.
+- Recurso SVG local integrado en React.
+- Componente reutilizable ProfileBanner.
+- Sin dependencia de servicios externos para
+  la portada predeterminada.
+- Sin cambios en PostgreSQL.
+- Sin nuevas dependencias ni migraciones.
+
+### Diseno visual
+
+- Fondo oscuro con degradados.
+- Ondas musicales doradas.
+- Audifonos como elemento principal.
+- Identidad visual BeatsCloud.
+- Integracion visual con el avatar predeterminado.
+- Se mantienen los colores distintivos de cada rol.
+- Diseno final conservado sin cambios adicionales.
+
+### Archivos incorporados
+
+- frontend/client/src/assets/default-profile-banner.svg
+- frontend/client/src/components/ProfileBanner.tsx
+
+### Archivos modificados
+
+- frontend/client/src/api/mappers.ts
+- frontend/client/src/context/AppContext.tsx
+- frontend/client/src/components/ArtistProfilePage.tsx
+- frontend/client/src/components/ProducerProfilePage.tsx
+- frontend/client/src/api/defaultProfileAvatar.test.mjs
+- frontend/client/tests/subscriptionPaymentsDDPB62.browser.mjs
+
+### Validacion tecnica
+
+- Frontend: 93/93 pruebas aprobadas.
+- Tres nuevas pruebas especificas de portada.
+- Selector de cuentas: 4/4.
+- Suscripciones: 4/4.
+- Total de esta ejecucion: 101/101.
+- Compilacion TypeScript y Vite aprobada.
+- Carga automatica de portada verificada.
+- Prioridad de portadas personalizadas verificada.
+- Recuperacion ante imagen rota verificada.
+- Mejoras anteriores sin regresiones detectadas
+  en las pruebas ejecutadas.
+
+### Validacion visual
+
+- Captura local del perfil de artista revisada.
+- Avatar y portada cargan correctamente.
+- Identidad visual consistente.
+- Diseno final aceptado.
+
+### Consolidacion de mejoras acumuladas
+
+1. Rediseno de contrataciones recibidas.
+   Commit: 97e44f5.
+
+2. Selector de cuentas y estabilidad de sesion.
+   Commit: a15207d.
+
+3. Avatar automatico con audifonos.
+   Commit: e14dca1.
+
+4. Portada musical predeterminada.
+   Rama: feat/portada-predeterminada.
+
+### Punto de continuidad
+
+- Historial anterior conservado.
+- Rama acumulativa: feat/portada-predeterminada.
+- Las cuatro mejoras quedan reunidas en esta rama.
+- No sumar pruebas repetidas como pruebas nuevas.
+- No se realizaron pagos reales.
+- No se modificaron datos de produccion.
+
+### Pendientes
+
+- Integracion final en main.
+- Despliegue conjunto en Render y Vercel.
+- Smoke test final de produccion.
+- Validacion visual en produccion.
+- Limpieza de ramas despues de verificar despliegues.
+- Validacion comercial real con Transbank.
+
+Estado: implementado y validado localmente.
+Pendiente: integracion y despliegue conjunto.

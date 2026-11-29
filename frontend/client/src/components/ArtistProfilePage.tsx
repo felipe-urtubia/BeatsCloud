@@ -24,6 +24,7 @@ import {
 import { LicenseCertificateModal } from './LicenseCertificateModal';
 import { LicenseContract } from '../types';
 import { ProfileEditForm } from './ProfileEditForm';
+import { ProfileBanner } from './ProfileBanner';
 import { DjangoApi } from '../api/django.service';
 import { djangoId, mapLicense, mapTrack } from '../api/mappers';
 
@@ -204,11 +205,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
     <div className="pb-36 max-w-7xl mx-auto space-y-6">
       {/* Banner */}
       <div className="relative h-56 sm:h-72 rounded-3xl overflow-hidden shadow-xl border border-[#1b2030]">
-        <img
-          src={targetUser.bannerUrl}
-          alt={targetUser.artistName}
-          className="w-full h-full object-cover"
-        />
+        <ProfileBanner src={targetUser.bannerUrl} name={targetUser.artistName} />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a0c10] via-[#0a0c10]/60 to-transparent" />
       </div>
 

@@ -12,7 +12,7 @@ const end = new Date(Date.now()+86400000*30).toISOString();
 const snapshot = {detalle:'Plan original DDPB62',descripcion:'Condiciones originales de prueba',beneficios:['Mezcla de prueba'],precio:15000};
 const period = {starts_at:start,expires_at:end,active:true,duration_count:1,duration_unit:'meses'};
 const base = {first_name:'Usuario',last_name:'Prueba',descripcion:'',foto_perfil:null,foto_fondo:null,spotify:null,youtube:null,instagram:null,liked_track_ids:[],subscription_ids:[],subscription_periods:{}};
-const artist = {...base,id:42,username:'ddpb62_artist',nombre_artistico:'Artista DDPB62',email:'artist@example.test',tipo_usu:1};
+const artist = {...base,id:42,username:'ddpb62_artist',nombre_artistico:'Artista DDPB62',email:'artist@example.test',tipo_usu:1,foto_fondo:'/media/banner-ui-test.svg'};
 const producer = {...base,id:43,username:'ddpb62_producer',nombre_artistico:'Productor DDPB62',email:'producer@example.test',tipo_usu:2};
 const delivered = {transaction_id:501,subscription_id:71,reference:'DDPB62-501',amount_clp:15000,state:'active',created_at:start,fulfilled_at:start,snapshot,snapshot_available:true,can_recover:false,period};
 const pending = {...delivered,transaction_id:502,reference:'DDPB62-502',state:'pending',fulfilled_at:null,can_recover:true,period:null};
@@ -47,7 +47,7 @@ async function scenario(name, active, wrongOwner, run) {
       if(method!=='GET') { mutations.push({path:p,method}); return json({detail:'Blocked mutation'},405); }
       if(p==='/api/csrf/') return json({detail:'ddpb62-test-csrf'});
       if(p==='/api/session/') return json(active);
-      if(p==='/api/usuarios/') return json([artist,producer]);
+      if(p==='/api/usuarios/') return json([active.id===artist.id?active:artist,active.id===producer.id?active:producer]);
       if(p==='/api/auth/accounts/') return json({active_user_id:active.id,accounts:[{id:active.id,username:active.username,is_current:true}]});
       if(p==='/api/catalogo/') return json({page_size:6,tracks:[],total_resultados:0,pagina_actual:1,total_paginas:1,tracks_comprados:[],generos:[]});
       if(p==='/api/carrito/') return json({items:[],subtotal:0,iva:0,total:0});
@@ -56,12 +56,19 @@ async function scenario(name, active, wrongOwner, run) {
       if(['/api/suscripciones/','/api/mis-compras/','/api/mis-compras/confirmadas/','/api/mis-ventas/'].includes(p)) return json([]);
       return json({detail:'Unknown test endpoint'},404);
     }
+    if(p==='/media/banner-ui-test.svg') return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="420"><rect width="1440" height="420" fill="#55aaff"/></svg>'});
     const file=resolve(dist,p==='/'?'index.html':'.'+p);
     if(!file.startsWith(dist+sep)) return route.abort();
     try { return route.fulfill({status:200,contentType:mime[extname(file)]||'application/octet-stream',body:await readFile(file)}); } catch { return route.fulfill({status:404,body:''}); }
   });
   try {
     await page.goto(origin+'/?tab=perfil',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction((custom)=>{
+      const img=document.querySelector('[data-profile-banner="true"]');
+      if(!img?.complete || img.naturalWidth===0) return false;
+      const src=img.getAttribute('src')||'';
+      return custom ? new URL(img.src).pathname==='/media/banner-ui-test.svg' : (src.startsWith('data:image/svg+xml')||src.includes('default-profile-banner'));
+    }, active.foto_fondo==='/media/banner-ui-test.svg');
     await page.getByRole('button',{name:/MEMBRES.AS VIP/i}).click();
     const section=page.getByRole('region',{name:active.id===43?'Contrataciones recibidas':'Historial de pagos de membresías',exact:true});
     await section.waitFor();
@@ -79,7 +86,7 @@ try {
     await receipt.getByRole('button',{name:'Cerrar comprobante'}).click();
     assert.equal(await receipt.count(),0); assert.equal(mutations.length,0);
   });
-  await scenario('recovery without new charge',artist,false,async ({section,mutations})=>{
+  await scenario('recovery without new charge and broken banner fallback',{...artist,foto_fondo:'/media/missing-banner-ui-test.svg'},false,async ({section,mutations})=>{
     await section.getByRole('button',{name:'Recuperar pago',exact:true}).click();
     await section.getByText(/Pago recuperado/).waitFor();
     assert.equal(mutations.length,1); assert.equal(mutations[0].path,'/api/subscription-payments/recover/'); assert.deepEqual(mutations[0].body,{transaction_id:502});

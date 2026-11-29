@@ -1,5 +1,6 @@
 import placeholderCover from '../assets/track-cover-placeholder.svg';
 import defaultProfileAvatar from '../assets/default-profile-avatar.svg';
+import defaultProfileBanner from '../assets/default-profile-banner.svg';
 import { classifyLicenseRecord } from './licenseRecord';
 /**
  * mappers.ts — Traducción entre los DTOs snake_case del backend Django de Felipe
@@ -45,6 +46,9 @@ export const mediaUrl = (path: string | null): string | null =>
 export const profileAvatarUrl = (path?: string | null): string =>
   mediaUrl(path?.trim() || null) ?? defaultProfileAvatar;
 
+export const profileBannerUrl = (path?: string | null): string =>
+  mediaUrl(path?.trim() || null) ?? defaultProfileBanner;
+
 const slug = (n: number) => `dj-${n}`; // ids UI como string estable ("dj-42")
 
 export function mapUser(d: DUser): User {
@@ -60,7 +64,7 @@ export function mapUser(d: DUser): User {
     hasProfile: d.tipo_usu !== null,
     bio: d.descripcion ?? '',
     avatarUrl: profileAvatarUrl(d.foto_perfil),
-    bannerUrl: mediaUrl(d.foto_fondo) ?? '',
+    bannerUrl: profileBannerUrl(d.foto_fondo),
     spotify: d.spotify ?? undefined,
     youtube: d.youtube ?? undefined,
     instagram: d.instagram ?? undefined,
