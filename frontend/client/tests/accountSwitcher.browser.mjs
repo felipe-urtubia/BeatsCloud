@@ -9,7 +9,7 @@ const dist=resolve(fileURLToPath(new URL('../dist/',import.meta.url)));
 const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const base={first_name:'Usuario',last_name:'Prueba',descripcion:'',foto_perfil:null,foto_fondo:null,spotify:null,youtube:null,instagram:null,liked_track_ids:[],subscription_ids:[],subscription_periods:{}};
 const producer={...base,id:43,username:'productor_ui',nombre_artistico:'Productor UI',email:'producer@example.test',tipo_usu:2};
-const artist={...base,id:42,username:'artista_ui',nombre_artistico:'Artista UI',email:'artist@example.test',tipo_usu:1};
+const artist={...base,id:42,username:'artista_ui',nombre_artistico:'Artista UI',email:'artist@example.test',tipo_usu:1,foto_perfil:'/media/avatar-ui-test.svg'};
 let browser;
 for(const channel of ['msedge','chrome']){try{browser=await chromium.launch({channel,headless:true});break;}catch{}}
 if(!browser)throw new Error('Edge or Chrome required');
@@ -49,6 +49,7 @@ async function scenario(expired){
       if(['/api/suscripciones/','/api/mis-compras/','/api/mis-compras/confirmadas/','/api/mis-ventas/'].includes(p))return json([]);
       return json({detail:'Unknown test endpoint'},404);
     }
+    if(p==='/media/avatar-ui-test.svg')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#55aaff"/></svg>'});
     const file=resolve(dist,p==='/'?'index.html':'.'+p);
     if(!file.startsWith(dist+sep))return route.abort();
     try{return route.fulfill({status:200,contentType:mime[extname(file)]||'application/octet-stream',body:await readFile(file)});}catch{return route.fulfill({status:404,body:''});}
@@ -56,6 +57,8 @@ async function scenario(expired){
   try{
     await page.goto(origin+'/',{waitUntil:'domcontentloaded'});
     const trigger=page.getByRole('button',{name:'Menú de cuentas',exact:true});
+    await trigger.waitFor();
+    await page.waitForFunction(()=>{const img=document.querySelector('[aria-label="Menú de cuentas"] img'); const src=img?.getAttribute('src')||''; return img?.complete && img.naturalWidth>0 && (src.startsWith('data:image/svg+xml')||src.includes('default-profile-avatar'));});
     await trigger.click();
     const menu=page.getByRole('region',{name:'Cuentas de usuario',exact:true});
     await menu.getByRole('button',{name:/@productor_ui.*Activa/}).waitFor();
@@ -89,6 +92,7 @@ async function scenario(expired){
     await change.click();
     await page.waitForFunction(()=>document.querySelector('[aria-label="Menú de cuentas"]')?.textContent?.includes('Artista UI'));
     assert.equal(switchCount,1);
+    await page.waitForFunction(()=>{const img=document.querySelector('[aria-label="Menú de cuentas"] img');return img?.complete && img.naturalWidth>0 && new URL(img.src).pathname==='/media/avatar-ui-test.svg';});
     await trigger.click();await menu.getByRole('button',{name:/@artista_ui.*Activa/}).waitFor();
     assert.deepEqual(errors,[]);
     console.log('PASS: explicit Cambiar switches identity and refreshes account list');

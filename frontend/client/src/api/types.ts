@@ -94,7 +94,7 @@ export interface DVenta {
 /** app.models.Comentario */
 export interface DComentario {
   id: number;
-  usuario: { id: number; username: string; first_name: string; last_name: string };
+  usuario: { id: number; username: string; first_name: string; last_name: string; foto_perfil?: string | null };
   contenido: string;
   fecha_creacion: string;    // ISO
 }

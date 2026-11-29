@@ -31,6 +31,7 @@ import {
   mapSubscription,
   mapTrack,
   mapUser,
+  profileAvatarUrl,
   djangoId,
 } from '../api/mappers';
 import { startWebpayCheckout, submitWebpayForm } from '../api/webpayCheckout.mjs';
@@ -1164,7 +1165,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       producerId: currentUser?.id || 'user_prod_1',
       producerName: currentUser?.artistName || currentUser?.username || 'Productor',
       producerUsername: currentUser?.username || 'productor',
-      producerAvatar: currentUser?.avatarUrl || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&auto=format&fit=crop&q=80',
+      producerAvatar: currentUser?.avatarUrl || profileAvatarUrl(),
       resourceType: data.resourceType,
       genre: data.genre,
       subgenre: data.subgenre || '',
@@ -1671,10 +1672,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       email,
       role,
       bio: role === 'productor' ? 'Nuevo productor musical en BeatsCloud.' : 'Nuevo artista independiente en BeatsCloud.',
-      avatarUrl:
-        role === 'productor'
-          ? 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=400&auto=format&fit=crop&q=80'
-          : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
+      avatarUrl: profileAvatarUrl(),
       bannerUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=1200&auto=format&fit=crop&q=80',
       purchasedTrackIds: [],
       likedTrackIds: [],

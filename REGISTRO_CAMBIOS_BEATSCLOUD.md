@@ -5543,3 +5543,133 @@ Estado: mejora visual implementada y validada localmente.
 
 Estado: implementado y validado localmente.
 Pendiente: integracion y despliegue conjunto.
+
+
+---
+
+## 28-11-2026 23:19 - AVATAR PREDETERMINADO Y CONSOLIDACION DE MEJORAS
+
+### DDPB-62 - Pago de suscripciones
+
+- Implementacion tecnica completada.
+- 1037/1037 pruebas locales aprobadas.
+- Smoke test de produccion: 9/9.
+- Commit funcional: 2ede502.
+- Cierre documental: b3bd5b8.
+- Registro historico consolidado: f0790ed.
+- Historia cerrada en Jira segun confirmacion del usuario.
+
+### DDPB-61 - Configuracion de suscripciones
+
+- Creacion, edicion y publicacion de planes.
+- Nombre, descripcion, beneficios, precio y duracion.
+- Persistencia en PostgreSQL.
+- Desactivacion y reactivacion verificadas.
+- Visualizacion desde cuentas de artista.
+- 12 pruebas existentes y 6 complementarias aprobadas.
+- Total especifico: 18/18.
+- Validacion manual local satisfactoria.
+- Plan de prueba conservado inactivo.
+- Sin modificaciones de codigo funcional.
+- Commit documental: d592a12.
+
+### Mejora 1 - Contrataciones recibidas
+
+- Historial ubicado debajo de los planes publicados.
+- Rediseno visual oscuro con detalles dorados.
+- Buscador y filtros reorganizados.
+- Tarjetas de contrataciones mejoradas.
+- Importes y estados de vigencia destacados.
+- Condiciones contractuales originales conservadas.
+- Paginacion y adaptabilidad mejoradas.
+- Historial del artista conservado.
+- Error inicial de codificacion PowerShell corregido.
+- Script V2 con proteccion UTF-8 mediante Base64.
+- 85/85 pruebas frontend.
+- 4/4 pruebas de navegador.
+- Validacion visual local aprobada.
+- Commit: 97e44f5.
+- Integrado en main.
+
+### Mejora 2 - Selector de cuentas
+
+- Menu permanece abierto al agregar una cuenta.
+- Confirmacion visual de incorporacion.
+- Actualizacion inmediata de cuentas autorizadas.
+- Conservacion de la identidad activa.
+- Cambio de identidad solo al seleccionar Cambiar.
+- Correccion de la palabra Contrasena y otros textos.
+- Limpieza de credenciales despues de cada intento.
+- Cierre mediante clic exterior o Escape.
+- Credenciales adicionales invalidas no cierran
+  la sesion actual.
+- Sesiones realmente vencidas siguen invalidandose.
+- Backend: 55/55 pruebas aprobadas.
+- Frontend: 85/85 pruebas aprobadas.
+- Selector: 4/4 pruebas de navegador.
+- Suscripciones: 4/4 pruebas de navegador.
+- Total de validacion: 148/148.
+- Validacion manual local satisfactoria.
+- Commit: a15207d.
+- Rama: fix/selector-cuentas-ux.
+
+### Mejora 3 - Avatar predeterminado
+
+- Imagen automatica para usuarios sin fotografia.
+- Compatible con artistas y productores.
+- Aplicable a usuarios nuevos y existentes.
+- No exige fotografia durante el registro.
+- No exige configurar manualmente el perfil.
+- Conserva las fotografias personalizadas.
+- Respeta los cambios de fotografia del usuario.
+- Recurso SVG incluido en el frontend.
+- Sustitucion del servicio externo DiceBear.
+- Avatar consistente en perfiles, tarjetas y comentarios.
+- Diseno oscuro con detalles dorados.
+- Audifonos con arco, copas, almohadillas y cable.
+- Sin almacenamiento adicional en PostgreSQL.
+- Sin nuevas dependencias ni migraciones.
+
+### Archivos de la mejora del avatar
+
+- frontend/client/src/assets/default-profile-avatar.svg
+- frontend/client/src/api/defaultProfileAvatar.test.mjs
+- frontend/client/src/api/mappers.ts
+- frontend/client/src/api/types.ts
+- frontend/client/src/context/AppContext.tsx
+- frontend/client/tests/accountSwitcher.browser.mjs
+- frontend/client/package.json
+
+### Validacion final del avatar
+
+- Frontend: 90/90.
+- Cinco nuevas pruebas especificas del avatar.
+- Selector de cuentas: 4/4.
+- Suscripciones: 4/4.
+- Total de esta validacion: 98/98.
+- Compilacion TypeScript y Vite aprobada.
+- Diseno de audifonos aceptado por el usuario.
+
+### Punto de continuidad
+
+- Rama acumulativa: feat/avatar-predeterminado.
+- Conserva las mejoras de contrataciones y selector.
+- Main contiene el rediseno de contrataciones.
+- Selector y avatar pendientes de integracion final.
+- No se realizaron pagos reales.
+- No se modificaron datos de produccion.
+- No se requieren nuevas migraciones.
+- No sumar las pruebas repetidas como pruebas nuevas.
+
+### Pendientes generales
+
+- Confirmar cierre DDPB-61 en Jira.
+- Integracion final de las mejoras acumuladas.
+- Actualizacion de Render y Vercel.
+- Smoke test conjunto en produccion.
+- Validacion comercial real con Transbank.
+- Verificacion del limite de recuperacion entre procesos.
+- Limpieza de ramas despues del despliegue.
+
+Estado: mejoras acumuladas y validadas localmente.
+Pendiente: despliegue conjunto en produccion.

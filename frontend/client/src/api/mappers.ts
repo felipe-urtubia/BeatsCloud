@@ -1,4 +1,5 @@
 import placeholderCover from '../assets/track-cover-placeholder.svg';
+import defaultProfileAvatar from '../assets/default-profile-avatar.svg';
 import { classifyLicenseRecord } from './licenseRecord';
 /**
  * mappers.ts — Traducción entre los DTOs snake_case del backend Django de Felipe
@@ -40,6 +41,10 @@ export const mediaUrl = (path: string | null): string | null =>
   path ? (path.startsWith('http') ? path : `${DJANGO_BASE}${path.startsWith('/') ? '' : '/'}${path}`) : null;
 
 
+// Un perfil sin foto usa un recurso local; nunca se escribe como foto del usuario.
+export const profileAvatarUrl = (path?: string | null): string =>
+  mediaUrl(path?.trim() || null) ?? defaultProfileAvatar;
+
 const slug = (n: number) => `dj-${n}`; // ids UI como string estable ("dj-42")
 
 export function mapUser(d: DUser): User {
@@ -54,7 +59,7 @@ export function mapUser(d: DUser): User {
     role,
     hasProfile: d.tipo_usu !== null,
     bio: d.descripcion ?? '',
-    avatarUrl: mediaUrl(d.foto_perfil) ?? `https://api.dicebear.com/7.x/shapes/svg?seed=${d.username}`,
+    avatarUrl: profileAvatarUrl(d.foto_perfil),
     bannerUrl: mediaUrl(d.foto_fondo) ?? '',
     spotify: d.spotify ?? undefined,
     youtube: d.youtube ?? undefined,
@@ -79,7 +84,7 @@ export function mapTrack(d: DTrack, opts?: { isPurchased?: boolean; isOwner?: bo
     producerId: String(d.usuario.id),
     producerName: d.usuario.nombre_artistico || d.usuario.username,
     producerUsername: d.usuario.username,
-    producerAvatar: mediaUrl(d.usuario.foto_perfil) ?? `https://api.dicebear.com/7.x/shapes/svg?seed=${d.usuario.username}`,
+    producerAvatar: profileAvatarUrl(d.usuario.foto_perfil),
     resourceType: d.resource_type ?? 'instrumental',
     genre: d.genero?.descripcion?.trim() || 'Sin especificar',
     subgenre: d.subgenre ?? '',
@@ -234,7 +239,7 @@ export function mapComentario(d: DComentario): Track['comments'][number] {
     id: `cm-${d.id}`,
     userId: String(d.usuario.id),
     username: d.usuario.username,
-    userAvatar: `https://api.dicebear.com/7.x/shapes/svg?seed=${d.usuario.username}`,
+    userAvatar: profileAvatarUrl(d.usuario.foto_perfil),
     content: d.contenido,
     createdAt: d.fecha_creacion,
   };
