@@ -3,7 +3,11 @@
     {
       "allowed": {
         "origins": [
-          "http://localhost:3000"
+          "http://localhost:3000",
+          "http://127.0.0.1:3000",
+          "https://beats-cloud.vercel.app",
+          "https://beats-cloud-cmw8iqz3s-duoc-uc2.vercel.app",
+          "https://beats-cloud-5uv2clb15-duoc-uc2.vercel.app"
         ],
         "methods": [
           "GET",

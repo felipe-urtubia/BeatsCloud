@@ -13,7 +13,7 @@ Qué agrega:
   * Serialización JSON de los modelos existentes.
   * Vistas funcionales clásicas de Django (NO require djangorestframework,
     NO toca INSTALLED_APPS salvo una línea comentada opcional).
-  * Endpoints espejo de lo que consume el frontend React (src/api/client.ts).
+  * Endpoints espejo de lo que consume el frontend React (src/api/django.service.ts).
 
 Instalación (en el repo de Felipe, mínimo invasivo):
   1. Copiar este archivo a  app/api_shim.py
@@ -21,8 +21,6 @@ Instalación (en el repo de Felipe, mínimo invasivo):
         from django.urls import path
         from . import api_shim
         urlpatterns += api_shim.urlpatterns          # <- única línea obligatoria
-     (o bien:  urlpatterns = api_shim.wrap_with_api(urlpatterns)  si además
-      quieren CORS para localhost:3000 sin instalar django-cors-headers)
   3. Nada más. Las vistas HTML de Felipe siguen intactas y funcionando.
 
 Frontend local: VITE_API_MODE=hybrid (predeterminado) con proxy Vite /api/ hacia Django.
@@ -199,8 +197,6 @@ def ser_user_private(u: User):
     return data
 
 
-def ser_user(u: User):
-    return ser_user_public(u)
 
 
 def ser_genero(g: Genero_Musical):
@@ -310,7 +306,7 @@ def session_view(request):
 # --------------------------------------------------------------------------
 @never_cache
 def login_api(request):
-    """Igual criterio que login_view()/registro() de views.py: la cuenta queda
+    """La cuenta queda
     inactiva hasta confirmar el correo; authenticate() ya lo refleja."""
     if request.method != "POST":
         return _method_not_allowed(["POST"])
@@ -2237,45 +2233,3 @@ urlpatterns = [
         name="api_suscripcion_detalle",
     ),
 ]
-
-
-# --------------------------------------------------------------------------
-# CORS mínimo sin dependencias nuevas (solo para desarrollo local del SPA).
-# Uso opcional en beatcloud/urls.py:
-#     from app.api_shim import wrap_with_api
-#     urlpatterns = wrap_with_api(urlpatterns)
-# --------------------------------------------------------------------------
-ALLOWED_ORIGIN = "http://localhost:3000"
-
-
-def _corsify(response):
-    origin = ALLOWED_ORIGIN
-    response["Access-Control-Allow-Origin"] = origin
-    response["Access-Control-Allow-Credentials"] = "true"
-    response["Access-Control-Allow-Methods"] = "GET, POST, PATCH, PUT, DELETE, OPTIONS"
-    response["Access-Control-Allow-Headers"] = "X-CSRFToken, Content-Type, Accept"
-    response["Vary"] = "Origin"
-    return response
-
-
-def wrap_with_api(base_patterns):
-    def middleware(get_response):
-        def handler(request):
-            if request.path.startswith("/api/"):
-                from django.urls import get_resolver
-
-                resolver = get_resolver(list(urlpatterns))
-                match = resolver.resolve(request.path_info)
-                view = match.func
-                request.resolver_match = match
-                if request.method == "OPTIONS":
-                    resp = JsonResponse({}, status=200)
-                else:
-                    resp = view(request, *match.args, **match.kwargs)
-                return _corsify(resp)
-            return get_response(request)
-
-        return handler
-
-    # Devuelve (patterns_nuevos, factory_de_middleware) — el README explica cómo montarlo
-    return list(base_patterns) + list(urlpatterns), middleware

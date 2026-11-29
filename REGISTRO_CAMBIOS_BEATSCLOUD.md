@@ -5859,3 +5859,154 @@ Estado: mejora implementada y validada localmente.
 
 Pendiente: integracion final y despliegue
 conjunto en Render y Vercel.
+
+
+---
+
+## 29-11-2026 - MEJORA 6 - LIMPIEZA SEGURA DEL PROYECTO
+
+### Objetivo
+
+- Eliminar codigo obsoleto y archivos innecesarios.
+- Conservar funcionalidades, seguridad y recursos multimedia.
+- Evitar cambios destructivos en datos y produccion.
+
+### Auditoria
+
+- Revision del repositorio GitHub y entorno local.
+- Busqueda de referencias e importaciones.
+- Verificacion de funciones y plantillas Django.
+- Auditoria de 166 rutas registradas.
+- Comparacion de pruebas mediante AST de Python.
+- Revision de archivos temporales ignorados por Git.
+
+### Frontend
+
+Archivos eliminados:
+
+- frontend/client/src/api/beats.service.ts
+- frontend/client/src/api/client.ts
+- frontend/client/src/api/tracks.service.ts
+- frontend/client/src/components/HomePage.tsx
+- frontend/client/src/components/Navbar.tsx
+- frontend/client/src/utils/audioAnalyzer.ts
+
+Se conservaron DiscoverPage, TopBar, Sidebar y
+django.service.ts como componentes activos.
+
+Se actualizo un comentario obsoleto en mappers.ts.
+
+### Backend
+
+Funciones eliminadas:
+
+- views.login_view
+- views.logout
+- api_shim.ser_user
+- api_shim._corsify
+- api_shim.wrap_with_api
+
+Constante obsoleta eliminada:
+
+- ALLOWED_ORIGIN
+
+Plantillas eliminadas:
+
+- app/templates/recuperar_contrasena_success.html
+- app/templates/registration/password_reset_form.html
+
+Se conserva app/password_reset_form.html.
+
+Las 166 rutas Django permanecen intactas.
+
+### Consolidacion de pruebas
+
+- Eliminado app/test_webpay_response_code.py.
+- Conservado app/test_webpay_obs21_strict.py.
+- Cinco pruebas con cuerpos identicos.
+- Una prueba conservada con cobertura superior.
+- Validacion adicional de response_code None conservada.
+- Pruebas R2 similares conservadas por verificar
+  endpoints diferentes.
+- Sin perdida de escenarios de Webpay identificados.
+
+### Incidentes durante la limpieza
+
+- Variable D7_PLAYWRIGHT_DIR inicialmente ausente.
+- Se reutilizo la instalacion existente de Playwright.
+- Dos selectores antiguos en subscriptionReports.browser.mjs
+  provocaban timeout durante el cambio de cuenta.
+- Selectores actualizados a Menu de cuentas.
+- Comprobaciones de cancelacion y aislamiento conservadas.
+- Error WinError 5 al eliminar un directorio temporal.
+- Se adapto la limpieza para eliminar archivos individuales.
+- Error de indentacion en la auditoria mediante Django shell.
+- Auditoria corregida con inicializacion directa de Django.
+
+### Temporales
+
+- 203 archivos temporales eliminados en la limpieza final.
+- 0 archivos bloqueados.
+- 2.02 MiB liberados.
+- Directorios, respaldos y compilacion conservados.
+- Los archivos de cache pueden regenerarse normalmente.
+
+### Cloudflare R2
+
+- Actualizado r2-cors.json.
+- Cinco origenes registrados.
+- Metodos GET y PUT conservados.
+- Cabeceras y maxAgeSeconds conservados.
+- Sin comodines.
+- Sin cambios de credenciales.
+- Sin aplicar cambios al bucket Cloudflare.
+- Verificar politica activa antes de aplicar este archivo.
+
+### Validacion integral definitiva
+
+- Django: 926/926.
+- React: 97/97.
+- Selector de cuentas: 4/4.
+- Suscripciones: 4/4.
+- Portadas automaticas: 3/3.
+- Retornos Webpay: 8/8.
+- Reportes de incumplimiento: 8/8.
+- Integracion DDPB62: 1/1.
+
+TOTAL: 1051/1051 pruebas aprobadas.
+
+- Sin fallos ni pruebas omitidas reportadas.
+- Backend ejecutado en 447.527 segundos.
+- Integracion DDPB62 ejecutada en 17.488 segundos.
+- PostgreSQL local con base de pruebas independiente.
+- Webpay simulado, sin cargos comerciales reales.
+- Compilacion TypeScript y Vite aprobada.
+- 1950 modulos procesados.
+- Django system check sin problemas.
+- Sin nuevas migraciones.
+- Advertencia staticfiles ausente no bloqueante.
+- Git diff check aprobado.
+
+### Resultado
+
+- 9 archivos versionados obsoletos eliminados.
+- 5 funciones obsoletas eliminadas.
+- 1 constante obsoleta eliminada.
+- 14 archivos afectados antes de documentar.
+- 1210 lineas eliminadas y 10 insertadas.
+- Reduccion neta de 1200 lineas antes de documentar.
+- Sin eliminacion de canciones ni imagenes.
+- Sin cambios en dependencias.
+- Cinco mejoras anteriores conservadas.
+
+Estado: sexta mejora implementada y validada localmente.
+
+Rama: feat/limpieza-proyecto.
+Base: e8f1ccb.
+
+Pendientes:
+
+- Respaldo de la rama en GitHub.
+- Integracion conjunta de mejoras en main.
+- Despliegue final en Render y Vercel.
+- Validacion funcional en produccion.

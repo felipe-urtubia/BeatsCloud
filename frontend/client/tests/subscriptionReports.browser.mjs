@@ -819,7 +819,7 @@ async function runScenario(browser, scenario) {
         );
 
         await page.getByRole('button', {
-          name: /Artista Reportes A.*artista/i,
+          name: 'Men\u00fa de cuentas', exact: true,
         }).click();
 
         const switchButton = page.getByRole('button', {
@@ -887,7 +887,7 @@ async function runScenario(browser, scenario) {
         );
 
         await page.getByRole('button', {
-          name: /Artista Reportes A.*artista/i,
+          name: 'Men\u00fa de cuentas', exact: true,
         }).click();
 
         const switchButton = page.getByRole('button', {

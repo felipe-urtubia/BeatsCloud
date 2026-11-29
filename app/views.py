@@ -706,23 +706,7 @@ def sobre_nosotros(request):
     return render(request, 'app/sobre_nosotros.html')
 
 
-def logout(request):
-    auth_logout(request)
-    return redirect('inicio')
 
-def login_view(request):
-    if request.method == 'POST':
-        username = request.POST['username']
-        password = request.POST['password']
-        user = authenticate(request, username=username, password=password)
-        if user is not None:
-            login(request, user)
-            return redirect('home')
-        else:
-            # If user is None, then the credentials are invalid
-            return render(request, 'login.html', {'error_message': 'Invalid login credentials'})
-    else:
-        return render(request, 'login.html')
 
 
 def registro(request):

@@ -146,7 +146,7 @@ export function mapTrack(d: DTrack, opts?: { isPurchased?: boolean; isOwner?: bo
   } as Track & { previewSrc?: string; fullSrc?: string; downloadSrc?: string };
 }
 
-/** Aproximación hasta que audioAnalyzer corra sobre el archivo real subido. */
+/** Clasificacion aproximada del tipo de beat a partir del genero musical. */
 function beatTypeFromGenre(g: string): Track['audioBeatType'] {
   if (/reggaeton/i.test(g)) return 'reggaeton';
   if (/hip|drill|trap/i.test(g)) return 'trap';
