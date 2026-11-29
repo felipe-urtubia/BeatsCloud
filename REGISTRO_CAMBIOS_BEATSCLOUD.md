@@ -5248,3 +5248,176 @@ Pendientes administrativos:
 
 No se requieren cambios funcionales adicionales
 para el alcance implementado y validado.
+
+---
+
+# Registro consolidado de avance — BeatsCloud
+
+**Corte:** 28-11-2026, al cierre técnico de DDPB-62.
+**Período:** chat anterior (25–28 de noviembre) y chat actual.
+**Alcance:** hitos y resultados recuperables de las conversaciones y salidas de terminal; no se reconstruyen detalles que no pudieron verificarse.
+
+## 1. Punto de continuidad
+
+- Repositorio: `felipe-urtubia/BeatsCloud`.
+- Entorno local: Windows PowerShell, entorno virtual `.venv`, Django, React, PostgreSQL.
+- Backend: https://beatscloud.onrender.com/ (Render).
+- Frontend: https://beats-cloud.vercel.app/ (Vercel).
+- Pasarela: Webpay Plus; las pruebas de esta etapa no acreditan cobros comerciales reales.
+- Rama actual: `main`, sincronizada con `origin/main`, sin cambios pendientes al cierre.
+- Último commit: `b3bd5b8` (documentación). Versión funcional comprobada en producción: `2ede502`.
+- Conservar los registros específicos `DISENO_DDPB62.md` y `CIERRE_DDPB62.md`, además de `REGISTRO_CAMBIOS_BEATSCLOUD.md`.
+- Metodología: scripts agrupados, validaciones con bases temporales, no repetir pruebas aprobadas sin cambios relevantes, no publicar secretos ni efectuar pagos reales sin autorización.
+
+## 2. Avance del chat anterior
+
+### 2.1. D10 — Licencias verificables y cierre seguro de cuentas
+
+- Implementación de licencias comerciales asociadas a compras y transacciones, verificación de hash en servidor y presentación en la SPA.
+- Protección de evidencia comercial y datos financieros durante cierre de cuentas; medidas de seguridad para autenticación, recuperación de contraseña, administración, edición y almacenamiento R2.
+- Migraciones 0034 (Licencia), 0035 (origen de adquisición de compra) y 0036 (fecha de cierre de cuenta).
+- Respaldo PostgreSQL antes de migrar; migraciones locales aplicadas y Django check correcto.
+- Commit de implementación `15841a9`: 57 archivos, 13.292 inserciones y 769 eliminaciones. Rama `feat/d10-licencias-verificables` publicada e integrada posteriormente.
+- Pendiente independiente: validación comercial real de Webpay; no inferir certificación comercial a partir de las pruebas locales.
+
+### 2.2. DDPB-70 — Filtros, ordenamiento y paginación server-side
+
+- Conservación de la API de catálogo, sin duplicar fuentes de datos.
+- `app/catalog_filters.py`, `app/test_catalog_server_side.py` y modificación de `app/api_shim.py`.
+- Filtros combinados, rangos de precio, BPM, ordenamiento y paginación en PostgreSQL; validación de parámetros inválidos.
+- Frontend conectado a filtros del servidor, controles BPM y cancelación de consultas anteriores; `catalogQuery.ts` y `catalogQuery.test.mjs`.
+- 14 pruebas backend nuevas; 53/53 pruebas focalizadas aprobadas; 6 pruebas frontend nuevas; regresión integral de 713 pruebas reportada como aprobada.
+- Django check, consistencia de migraciones y compilación React aprobados en los bloques recuperados. No se ha recuperado el hash exacto de cierre de esta historia en las evidencias revisadas.
+
+### 2.3. DDPB-67 / D7 — Flujo post-pago en la SPA
+
+- Gestión de retornos de Webpay aprobado, rechazado, cancelado, abandonado y estados bajo revisión.
+- El retorno por URL no acredita por sí mismo la compra; sincronización y comprobante privado por `buy_order`, protección de descargas y reproducción, navegación sin recarga innecesaria.
+- 722/722 backend, 78/78 Node y 8/8 Playwright; total 808 pruebas de esas suites.
+- Validaciones en entorno TEST, despliegues Render y Vercel, documentación `1aa05f1` y ramas limpiadas, según cierre recuperado del chat previo.
+- Cierre Jira aceptado según conversación anterior. No equivale a un cobro comercial real.
+
+### 2.4. DDPB-63 — Reportes de incumplimiento de suscripciones
+
+- API privada para creación, consulta y seguimiento de reportes de membresías; prevención de duplicados, validaciones de titularidad, rol y cuenta activa.
+- Gestión administrativa, cambio de estado y resolución, protección de datos y conservación de contratos y pagos.
+- React: formularios, historial, filtros, actualización de estados y cancelación de solicitudes al cambiar de cuenta; sin almacenamiento local de reportes.
+- Migraciones 0037 y 0038; validación manual local con dos artistas y un productor, contratación simulada, creación, revisión y resolución de reporte, aislamiento entre artistas.
+- PR #15: implementación `56ee3ef`, merge `11facf8`; mejoras posteriores, Vercel `4988fb7`; documentación de cierre `de38b81`. Tres PR reportadas en el cierre anterior.
+- 775/775 Django, 78/78 Node, 8/8 Playwright Webpay y 8/8 Playwright reportes: 869/869. Smoke 3/3 (200/401/401).
+- Cierre técnico y Jira confirmado en conversación anterior. Esta versión constituye la línea base de DDPB-62.
+
+### 2.5. Antecedente DDPB-55
+
+Se revisó el flujo de descarga después del pago: compra Webpay, biblioteca de archivos comprados, R2 y bloqueo a no compradores. Existía antecedente de descarga autorizada; la comprobación con la cuenta compradora estaba pendiente en el punto recuperado. No se presupone un cierre posterior sin evidencia adicional.
+
+## 3. DDPB-62 — Pago seguro de suscripciones (inicio en chat previo)
+
+**Historia:** Como artista, quiero pagar por una suscripción para acceder a los servicios ofrecidos por el productor.
+
+### Diseño y persistencia
+
+- Base `de38b818e6cfde3f30defb618c36a5deecd2d03a`; rama `feat/pago-suscripciones-ddpb62`.
+- Línea base 869/869, 38 migraciones, 21 observaciones técnicas y 70 escenarios propuestos en `DISENO_DDPB62.md`.
+- Reutilizar `Usuario`, `Suscripcion`, `WebpayTransaction`; conservar importe, snapshot y duración pactada; `fulfilled_at` como inicio de vigencia.
+- No modificar condiciones históricas ni inventar términos cuando falta el snapshot; sin nuevas migraciones.
+- Cotización firmada con vigencia de 600 segundos, ligada a comprador, productor, plan y condiciones; confirmación explícita antes de pagar.
+- Validación estricta de JSON, claves y tipos, tamaño y profundidad (32 niveles); preservación del checkout del carrito.
+- Validación de titularidad, rol, cuenta activa, CSRF, concurrencia y bloqueos; evitar doble contratación y reintentos de cobro automáticos.
+
+### Backend y Webpay
+
+| Método | Ruta |
+|---|---|
+| POST | `/api/pago/` |
+| GET | `/api/subscription-payments/quote/` |
+| GET | `/api/subscription-payments/history/` |
+| GET | `/api/subscription-payments/receipt/` |
+| POST | `/api/subscription-payments/recover/` |
+| GET | `/api/subscription-contracts/received/` |
+
+- Cotización y checkout protegen la identidad y las condiciones del plan; conciliación verifica respuesta, monto, orden y sesión.
+- OBS-21: aceptar únicamente códigos de respuesta de tipo entero real; no aceptar booleanos, fracciones ni respuestas inconsistentes como aprobación.
+- Servicio común de entrega idempotente: preserva `fulfilled_at`, no activa transacciones archivadas/canceladas ni entrega dos veces.
+- Recuperación consulta estado mediante el token almacenado, sin iniciar ni confirmar un nuevo pago; limita frecuencia por cuenta, protege registros privados y exige coincidencia con la orden original.
+- Historial y recibos privados del artista, estados comerciales, períodos y condiciones originales; productor consulta contratos entregados, con filtros, búsqueda y paginación.
+- Comprobante interno, no factura tributaria. No se implementan renovación automática, reembolso automático ni liquidación bancaria.
+- Suites focalizadas aprobadas progresivamente (266, 279 y 292 pruebas); no sumarlas a la regresión final porque se superponen.
+
+### Archivos principales
+
+- `app/subscription_payment_records.py`, `app/subscription_payment_requests.py`, `app/subscription_quotes.py`, `app/subscription_payments_api.py`, `app/subscription_fulfillment.py`, `app/subscription_recovery_api.py`, `app/subscription_history_api.py`.
+- Integración en `app/api_shim.py`, `app/urls.py`, `app/views.py`, `app/webpay_checkout_guard.py`, `app/webpay_reconciliation.py` y plantilla `app/templates/app/suscripcion.html`.
+- Pruebas permanentes de solicitudes, cotización, checkout, contratos, recuperación, historial y respuestas Webpay.
+
+## 4. DDPB-62 — Trabajo del chat actual
+
+### Bloques 5.1 y 5.2: React
+
+- Tipos y servicios en `subscriptionPayments.ts` y `django.service.ts`.
+- Métodos: `subscriptionQuote`, `initSubscriptionPayment`, `subscriptionHistory`, `subscriptionReceipt`, `recoverSubscriptionPayment`, `subscriptionReceived`.
+- Validación de identidad, CSRF, AbortSignal y protección frente al cambio de cuenta.
+- Componentes `SubscriptionCheckoutDDPB62.tsx` y `SubscriptionHistoryDDPB62.tsx`; integración en `AppContext.tsx`, `ArtistProfilePage.tsx` y `ProducerProfilePage.tsx`.
+- Confirmación de condiciones, historial, comprobante, recuperación de pagos y contratos recibidos; se conservaron reportes y carrito.
+- Siete pruebas Node nuevas: identificador estricto, vínculo de cotización, vigencia conservadora, vencimiento, aceptación y doble inicio, identidad y condiciones.
+- Bloque 5.1: 78/78 Node y build correcto. Bloque 5.2: 85/85 Node y build de 1.944 módulos.
+
+### Bloque 6: regresión e integración
+
+| Suite | Aprobadas |
+|---|---:|
+| Django completo | 931/931 |
+| Node.js | 85/85 |
+| Playwright Webpay D7 | 8/8 |
+| Playwright reportes | 8/8 |
+| Playwright DDPB-62 | 4/4 |
+| Integración real React + Django + PostgreSQL con Webpay simulado | 1/1 |
+| **Total local sin duplicar suites** | **1.037/1.037** |
+
+- Regresión Django 354,774 segundos; sin errores de system check ni nuevas migraciones.
+- Cuatro escenarios DDPB-62 de navegador: historial y comprobante; recuperación sin cobro nuevo; rechazo de identidad incorrecta; filtros y búsqueda del productor.
+- `app/ddpb62_live_browser.py` y `frontend/client/tests/ddpb62LiveCheckout.browser.mjs`: prueba integrada ejecutada explícitamente con base PostgreSQL temporal independiente, destruida al finalizar (15,623 s). Migraciones 0001–0038 aplicadas en base temporal.
+- Verificación de cotización, aceptación explícita, único inicio de pago, envío de formulario, retorno real de Django, membresía activada, comprobante del artista y contrato recibido del productor. Un create y un commit simulados de Webpay; persistencia confirmada.
+- Incremento respecto de la línea base: 168 pruebas adicionales (869 a 1.037).
+- `CIERRE_DDPB62.md` generado con evidencia local y limitaciones.
+
+### Incidencias y correcciones
+
+- PowerShell bloqueó un script descargado sin firma; se desbloqueó con `Unblock-File`.
+- Se evitó sobrescribir un archivo React preexistente y se reutilizaron los servicios compatibles.
+- Fixtures de historial: tokens únicos para evitar duplicados en pruebas.
+- Git bloqueó el primer commit por una línea vacía al EOF en `app/test_subscription_payment_requests.py`; se corrigió y se comprobó que el AST de Python no cambió.
+- Advertencias LF/CRLF de Git en Windows no fueron fallos funcionales.
+- Se corrigió texto público de HomePage que anunciaba suscripciones recurrentes, aclarando pago por período sin renovación automática.
+
+### Bloque 7: Git y despliegue
+
+| Commit | Descripción |
+|---|---|
+| `575b82d` | Implementación de pagos seguros e historial comercial DDPB-62. 41 archivos, +6.719/-248. |
+| `2ede502` | Aclarar modalidad de pago por período; 85/85 Node y build aprobados. |
+| `b3bd5b8` | Registrar despliegue y validación final; exclusivamente documental. |
+
+- Publicación de rama en GitHub, verificación de igualdad con remoto e integración fast-forward a `main` sin conflictos (42 archivos, +6.720/-249).
+- Render inicialmente ejecutaba `11facf8`; la nueva ruta devolvió HTTP 404. Se desplegó manualmente `2ede502`, éxito el 28-11-2026 a las 20:36 GMT-3, duración 59,2 s.
+- Vercel compiló `2ede502` (Ready, 16 s), inicialmente Production Staged. Se promovió a Production Current y se confirmó dominio `beats-cloud.vercel.app`.
+- Smoke final: 9/9. Portada pública 200; cotización, historial, recibo y contratos recibidos 401 sin autenticar, tanto directamente en Render como vía proxy Vercel. Sin pagos reales ni modificaciones de datos.
+- Se agregó evidencia de producción a `CIERRE_DDPB62.md` y se publicó `b3bd5b8` en `main`.
+- Rama `feat/pago-suscripciones-ddpb62` eliminada localmente y en GitHub tras confirmar integración. `main` limpia y sincronizada. El commit funcional validado en producción fue `2ede502`; no se verificó un despliegue adicional del commit exclusivamente documental.
+
+## 5. Pendientes y límites que deben conservarse
+
+- Validar la operación comercial real de Transbank, incluyendo configuración de entorno cuando corresponda; no se efectuó ningún cobro real en el proceso DDPB-62.
+- Verificar que el límite de recuperación se aplique entre múltiples procesos/instancias; una caché local no demuestra control distribuido.
+- Las pruebas anónimas HTTP 401 no sustituyen pruebas de una sesión autenticada real en producción ni acreditan una operación comercial completa.
+- Los recibos son internos y no documentos tributarios; no hay renovación automática, reembolso automático ni liquidación bancaria.
+- DDPB-62 tiene cierre técnico completado; no se ha confirmado el cambio de estado en Jira. Marcar Done solo si los criterios aceptan las limitaciones descritas.
+- No volver a ejecutar todas las suites ni modificar DDPB-62 sin una necesidad concreta. Próxima historia: aún no definida en el chat actual.
+
+## 6. Referencias de trazabilidad
+
+- Documentación del repositorio: `DISENO_DDPB62.md`, `CIERRE_DDPB62.md`, y commits indicados.
+- Terminal anterior: `Texto pegado(20261126-032036).txt`, `Texto pegado(20261126-055847).txt`, `Texto pegado(20261126-060547).txt`, `Texto pegado(20261128-003124).txt`, `Texto pegado(20261128-204554).txt`, `Texto pegado(20261128-053112).txt`.
+- Terminal actual: `Texto pegado(20261128-230345).txt`, `Texto pegado(20261128-230857).txt`, `Texto pegado(20261128-231817).txt`, `Texto pegado(20261128-232816).txt`, y salidas de prueba integrada, commit, integración, smoke final y cierre documental compartidas en el chat.
+- Capturas de Render y Vercel compartidas en el chat actual.
+- Algunos hitos previos se recuperaron de resúmenes de conversaciones anteriores; no se ha reconstruido cada comando o commit histórico no disponible. Este registro es consolidado, no una copia íntegra de ambos chats.
