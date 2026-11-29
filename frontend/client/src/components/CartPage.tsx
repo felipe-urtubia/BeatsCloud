@@ -283,7 +283,7 @@ export const CartPage: React.FC<CartPageProps> = ({
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <TrackCover
-                      src={item.track.coverUrl}
+                      resourceType={item.track.resourceType} src={item.track.coverUrl}
                       alt={item.track.title}
                       className="w-14 h-14 rounded-xl object-cover flex-shrink-0 cursor-pointer"
                       onClick={() => onOpenTrackDetail(item.track.id)}

@@ -777,7 +777,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <TrackCover
-                            src={track.coverUrl}
+                            resourceType={track.resourceType} src={track.coverUrl}
                             alt={track.title}
                             className="w-10 h-10 rounded-lg object-cover flex-shrink-0 cursor-pointer"
                             onClick={() => onOpenTrackDetail(track.id)}
@@ -940,7 +940,7 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({
                 <div>
                   <div className="relative aspect-video rounded-xl overflow-hidden mb-3 bg-zinc-900">
                     <TrackCover
-                      src={track.coverUrl}
+                      resourceType={track.resourceType} src={track.coverUrl}
                       alt={track.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />

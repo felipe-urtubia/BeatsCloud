@@ -447,7 +447,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
                     <div className="flex items-center gap-4 min-w-0">
                       <div className="relative w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 group">
                         <TrackCover
-                          src={track.coverUrl}
+                          resourceType={track.resourceType} src={track.coverUrl}
                           alt={track.title}
                           className="w-full h-full object-cover"
                         />

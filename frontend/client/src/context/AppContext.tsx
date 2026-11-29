@@ -33,6 +33,7 @@ import {
   mapUser,
   profileAvatarUrl,
   profileBannerUrl,
+  resolveTrackCover,
   djangoId,
 } from '../api/mappers';
 import { startWebpayCheckout, submitWebpayForm } from '../api/webpayCheckout.mjs';
@@ -1171,7 +1172,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       genre: data.genre,
       subgenre: data.subgenre || '',
       price: isFree ? 0 : data.price,
-      coverUrl: data.coverUrl || 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&auto=format&fit=crop&q=80',
+      coverUrl: resolveTrackCover(data.coverUrl, data.resourceType),
       description: data.description,
       bpm: data.bpm || 130,
       scaleKey: data.scaleKey || 'C Minor',

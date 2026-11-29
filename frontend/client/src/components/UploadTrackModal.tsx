@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useReducer } from 'react';
 import { useApp } from '../context/AppContext';
+import { TrackCover } from './TrackCover';
+import { isDefaultTrackCover } from '../api/mappers';
 import { Track, MusicGenre, ResourceType, MoodType } from '../types';
 import { getResourceBadgeInfo, RESOURCE_TYPES } from '../utils/resourceHelpers';
 import { getUploadStatusLabel, uploadStatusReducer } from '../utils/uploadStatus.mjs';
@@ -79,7 +81,7 @@ export const UploadTrackModal: React.FC<UploadTrackModalProps> = ({
   const [scaleKey, setScaleKey] = useState('A Minor');
   const [mood, setMood] = useState<MoodType>('Oscuro');
   const [audioBeatType, setAudioBeatType] = useState<Track['audioBeatType']>('trap');
-  const [coverUrl, setCoverUrl] = useState(PRESET_COVERS[0]);
+  const [coverUrl, setCoverUrl] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [stemsFile, setStemsFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
@@ -159,7 +161,7 @@ export const UploadTrackModal: React.FC<UploadTrackModalProps> = ({
       setScaleKey(trackToEdit.scaleKey);
       setMood(trackToEdit.mood || 'Oscuro');
       setAudioBeatType(trackToEdit.audioBeatType);
-      setCoverUrl(trackToEdit.coverUrl);
+      setCoverUrl(isDefaultTrackCover(trackToEdit.coverUrl) ? '' : trackToEdit.coverUrl);
       setCoverFile(null);
       setStemsFile(null);
       setHasWav(trackToEdit.hasWav);
@@ -179,7 +181,7 @@ export const UploadTrackModal: React.FC<UploadTrackModalProps> = ({
       setScaleKey('A Minor');
       setMood('Oscuro');
       setAudioBeatType('trap');
-      setCoverUrl(PRESET_COVERS[0]);
+      setCoverUrl('');
       setCoverFile(null);
       setStemsFile(null);
       setHasWav(true);
@@ -698,6 +700,18 @@ export const UploadTrackModal: React.FC<UploadTrackModalProps> = ({
                     onChange={(event) => setStemsFile(event.target.files?.[0] ?? null)}
                   />
                 </label>
+              )}
+              {!coverPreviewUrl && (
+                <div className="mt-3 flex items-center gap-3 rounded-xl border border-zinc-700 bg-[#121520] p-3">
+                  <TrackCover resourceType={resourceType} src={coverUrl} alt="Portada del track" className="h-24 w-24 rounded-xl object-cover" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">{coverUrl ? 'Portada actual' : 'Portada automática'}</p>
+                    <p className="text-xs text-zinc-400 mt-1">{coverUrl ? 'Se conserva si no subes otra imagen.' : 'Se asigna según el tipo de contenido, sin subir una imagen.'}</p>
+                    {configuredMode !== 'hybrid' && coverUrl && (
+                      <button type="button" onClick={() => setCoverUrl('')} className="mt-2 text-xs text-amber-400">Usar portada automática</button>
+                    )}
+                  </div>
+                </div>
               )}
               {coverPreviewUrl && (
                 <div className="mt-3 flex items-start gap-3 rounded-xl border border-zinc-700 bg-[#121520] p-3">

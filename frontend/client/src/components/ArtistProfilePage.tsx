@@ -358,7 +358,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                       <div className="relative w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 group">
                         {track ? (
                           <>
-                            <TrackCover src={track.coverUrl} alt={purchase.trackTitle} className="w-full h-full object-cover" />
+                            <TrackCover resourceType={track.resourceType} src={track.coverUrl} alt={purchase.trackTitle} className="w-full h-full object-cover" />
                             <button
                               type="button"
                               aria-label={`${isThisPlaying ? 'Pausar' : 'Reproducir'} ${purchase.trackTitle}`}
@@ -460,7 +460,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <TrackCover
-                      src={track.coverUrl}
+                      resourceType={track.resourceType} src={track.coverUrl}
                       alt={track.title}
                       className="w-10 h-10 rounded-lg object-cover"
                     />

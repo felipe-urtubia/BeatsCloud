@@ -51,7 +51,7 @@ export const GlobalAudioPlayer: React.FC<GlobalAudioPlayerProps> = ({ onOpenTrac
             className="relative w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 cursor-pointer group shadow-md"
           >
             <TrackCover
-              src={activeTrack.coverUrl}
+              resourceType={activeTrack.resourceType} src={activeTrack.coverUrl}
               alt={activeTrack.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform"
             />

@@ -186,7 +186,7 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
                   </button>
 
                   <TrackCover
-                    src={track.coverUrl}
+                    resourceType={track.resourceType} src={track.coverUrl}
                     alt={track.title}
                     className="w-10 h-10 rounded-lg object-cover flex-shrink-0 cursor-pointer"
                     onClick={() => onOpenTrackDetail(track.id)}

@@ -5780,3 +5780,82 @@ Pendiente: despliegue conjunto en produccion.
 
 Estado: implementado y validado localmente.
 Pendiente: integracion y despliegue conjunto.
+
+
+---
+
+## 28-11-2026 23:44 - MEJORA 5 - PORTADAS AUTOMATICAS POR CATEGORIA Y CORS R2
+
+### Incidente Cloudflare R2
+
+- Error Failed to fetch durante subida de audio WAV.
+- Bloqueo CORS identificado en consola.
+- Origen local 127.0.0.1:3000 no autorizado.
+- Se incorporo http://127.0.0.1:3000 a AllowedOrigins.
+- Se conservaron todos los permisos anteriores.
+- El usuario confirmo que la subida funciona.
+- Sin cambios de credenciales ni acceso publico.
+- Sin cambios en el codigo de subida.
+
+### Portadas automaticas
+
+- Instrumental: azul y disco.
+- Loop: dorado y onda musical.
+- Acapella: violeta y microfono.
+- Drumkit: verde y bateria.
+- Portadas SVG locales.
+- Prioridad de imagenes personalizadas.
+- Sustitucion de imagenes rotas.
+- Actualizacion segun categoria.
+- Vista previa en formulario de subida.
+- Integracion en catalogo, perfiles, inicio,
+  reproductor, carrito y detalle de canciones.
+- Sin nuevas dependencias ni migraciones.
+
+### Validacion
+
+- Frontend React: 97/97.
+- Selector de cuentas: 4/4.
+- Suscripciones: 4/4.
+- Portadas por categoria: 3/3.
+- Total: 108/108 pruebas aprobadas.
+- Compilacion TypeScript y Vite aprobada.
+- Timeout inicial de prueba de navegador corregido.
+- Compatibilidad de prueba con SVG Base64 y URL.
+- No contabilizar pruebas repetidas como nuevas.
+
+### Pendientes
+
+- Revision visual manual.
+- Commit y respaldo en GitHub.
+- Integracion en main.
+- Despliegue conjunto en Render y Vercel.
+
+Rama: feat/portadas-track-categorias.
+Base: b6ab9c1.
+
+
+---
+
+## 28-11-2026 23:54 - CIERRE VISUAL - MEJORA 5
+
+- Usuario confirma funcionamiento visual.
+- Cuatro portadas automaticas por categoria.
+- Imagenes personalizadas conservadas.
+- Fallback de imagenes rotas verificado.
+- Vista previa automatica disponible.
+- 97/97 pruebas frontend aprobadas.
+- 4/4 pruebas selector de cuentas aprobadas.
+- 4/4 pruebas suscripciones aprobadas.
+- 3/3 pruebas de portadas aprobadas.
+- Total de esta validacion: 108/108.
+- Compilacion TypeScript y Vite aprobada.
+- Correccion CORS de Cloudflare R2 documentada.
+- Historial anterior conservado.
+- Sin modificaciones adicionales al backend.
+- Sin nuevas migraciones ni dependencias.
+
+Estado: mejora implementada y validada localmente.
+
+Pendiente: integracion final y despliegue
+conjunto en Render y Vercel.

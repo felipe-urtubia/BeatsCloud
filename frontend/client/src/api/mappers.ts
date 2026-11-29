@@ -1,4 +1,7 @@
 import placeholderCover from '../assets/track-cover-placeholder.svg';
+import loopCover from '../assets/track-cover-loop.svg';
+import acapellaCover from '../assets/track-cover-acapella.svg';
+import drumkitCover from '../assets/track-cover-drumkit.svg';
 import defaultProfileAvatar from '../assets/default-profile-avatar.svg';
 import defaultProfileBanner from '../assets/default-profile-banner.svg';
 import { classifyLicenseRecord } from './licenseRecord';
@@ -49,6 +52,26 @@ export const profileAvatarUrl = (path?: string | null): string =>
 export const profileBannerUrl = (path?: string | null): string =>
   mediaUrl(path?.trim() || null) ?? defaultProfileBanner;
 
+// Only presentation defaults: never upload these assets or persist them in Django.
+export function defaultTrackCover(resourceType?: string | null): string {
+  switch (resourceType) {
+    case 'loop': return loopCover;
+    case 'acapella': return acapellaCover;
+    case 'drumkit': return drumkitCover;
+    default: return placeholderCover;
+  }
+}
+
+export function isDefaultTrackCover(src?: string | null): boolean {
+  return !!src && [placeholderCover, loopCover, acapellaCover, drumkitCover].includes(src);
+}
+
+export function resolveTrackCover(src?: string | null, resourceType?: string | null): string {
+  const value = src?.trim();
+  return !value || isDefaultTrackCover(value) ? defaultTrackCover(resourceType) : value;
+}
+
+
 const slug = (n: number) => `dj-${n}`; // ids UI como string estable ("dj-42")
 
 export function mapUser(d: DUser): User {
@@ -93,7 +116,7 @@ export function mapTrack(d: DTrack, opts?: { isPurchased?: boolean; isOwner?: bo
     genre: d.genero?.descripcion?.trim() || 'Sin especificar',
     subgenre: d.subgenre ?? '',
     price: d.precio,
-    coverUrl: mediaUrl(d.foto) ?? placeholderCover,
+    coverUrl: resolveTrackCover(mediaUrl(d.foto?.trim() || null), d.resource_type),
     description: d.descripcion ?? '',
     bpm: d.bpm ?? 140,
     scaleKey: d.scale_key ?? 'Am',

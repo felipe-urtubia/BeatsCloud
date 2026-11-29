@@ -1,4 +1,5 @@
 import React from 'react';
+import { TrackCover } from './TrackCover';
 import { useApp } from '../context/AppContext';
 import { Play, Pause, ShoppingCart, Sparkles, Music, ShieldCheck, Flame, Mic2, Sliders, ArrowRight } from 'lucide-react';
 import { Track } from '../types';
@@ -89,8 +90,8 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 {/* Cover Art */}
                 <div className="relative aspect-square rounded-xl overflow-hidden mb-4 bg-zinc-800">
-                  <img
-                    src={track.coverUrl}
+                  <TrackCover
+                    resourceType={track.resourceType} src={track.coverUrl}
                     alt={track.title}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />

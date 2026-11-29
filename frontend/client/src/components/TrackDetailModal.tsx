@@ -285,7 +285,7 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
             {/* Big Cover */}
             <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-2xl overflow-hidden shadow-2xl flex-shrink-0 group bg-zinc-800 border border-zinc-700">
               <TrackCover
-                src={track.coverUrl}
+                resourceType={track.resourceType} src={track.coverUrl}
                 alt={track.title}
                 className="w-full h-full object-cover"
               />
