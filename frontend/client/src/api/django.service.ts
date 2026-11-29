@@ -151,7 +151,10 @@ async function request<T>(path: string, opts: RequestInit = {}): Promise<T> {
     path !== '/api/auth/login/' &&
     !opts.signal?.aborted
   ) {
-    invalidateApiSession();
+    // A rejected additional credential is not an expired active session.
+    const additionalCredentialRejected = path === '/api/auth/accounts/add/' &&
+      (await res.clone().json().catch(() => null))?.code === 'additional_credentials_invalid';
+    if (!additionalCredentialRejected) invalidateApiSession();
   }
   return parse(res) as Promise<T>;
 }

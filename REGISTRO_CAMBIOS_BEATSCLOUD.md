@@ -5510,3 +5510,36 @@ Estado: cierre tecnico completado.
 - Despliegue de esta mejora pendiente de verificar.
 
 Estado: mejora visual implementada y validada localmente.
+
+
+---
+
+## 28-11-2026 - MEJORA UX - SELECTOR DE CUENTAS
+
+### Mejoras implementadas
+
+- Menu permanece abierto al agregar otra cuenta.
+- Confirmacion visual de cuenta agregada.
+- Actualizacion inmediata de cuentas autorizadas.
+- Conservacion de la identidad activa.
+- Cambio de cuenta solamente mediante Cambiar.
+- Correccion de caracteres danados.
+- Cierre del menu mediante clic exterior o Escape.
+- Limpieza de contrasena despues de cada intento.
+- Credenciales incorrectas no invalidan la sesion actual.
+- Se conserva la invalidacion de sesiones vencidas.
+
+### Validacion
+
+- Backend Django: 55/55.
+- Frontend React: 85/85.
+- Navegador selector de cuentas: 4/4.
+- Navegador suscripciones: 4/4.
+- Total de esta validacion: 148/148.
+- Compilacion TypeScript y Vite aprobada.
+- Validacion manual local satisfactoria.
+- Sin nuevas migraciones.
+- Sin pagos reales.
+
+Estado: implementado y validado localmente.
+Pendiente: integracion y despliegue conjunto.

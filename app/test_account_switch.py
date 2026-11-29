@@ -63,6 +63,11 @@ class AccountSwitchTests(TestCase):
         response = self.client.get("/api/auth/accounts/")
         self.assertEqual(response.status_code, 401)
 
+    def test_anonymous_add_is_not_invalid_additional_credentials(self):
+        response = self.authorize_producer()
+        self.assertEqual(response.status_code, 401)
+        self.assertNotEqual(response.json().get("code"), "additional_credentials_invalid")
+
     def test_add_account_and_switch_both_directions(self):
         self.login_artist()
 
@@ -120,6 +125,7 @@ class AccountSwitchTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["code"], "additional_credentials_invalid")
         self.assertEqual(
             self.active_username(),
             "switch_artista",

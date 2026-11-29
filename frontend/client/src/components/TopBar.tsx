@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   ShoppingCart,
@@ -54,11 +54,55 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [accountPassword, setAccountPassword] = useState('');
   const [accountError, setAccountError] = useState<string | null>(null);
   const [isAddingAccount, setIsAddingAccount] = useState(false);
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const activeAccountId = currentUser?.id;
+
+  useEffect(() => {
+    setShowUserDropdown(false);
+    setShowAddAccount(false);
+    setAccountUsername('');
+    setAccountPassword('');
+    setAccountError(null);
+    setAccountNotice(null);
+  }, [activeAccountId]);
+
+  const closeAccountMenu = () => {
+    setShowUserDropdown(false);
+    setShowAddAccount(false);
+    setAccountUsername('');
+    setAccountPassword('');
+    setAccountError(null);
+    setAccountNotice(null);
+  };
+
+  useEffect(() => {
+    if (!showUserDropdown) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (isAddingAccount || isSwitchingAccount || isLoggingOut) return;
+      if (event.target instanceof Node && !dropdownRef.current?.contains(event.target)) {
+        closeAccountMenu();
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isAddingAccount && !isSwitchingAccount && !isLoggingOut) {
+        closeAccountMenu();
+        dropdownRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showUserDropdown, isAddingAccount, isSwitchingAccount, isLoggingOut]);
 
   const handleAddAccount = async () => {
     if (isAddingAccount || isSwitchingAccount || isLoggingOut) return;
 
     setAccountError(null);
+    setAccountNotice(null);
     setIsAddingAccount(true);
 
     try {
@@ -67,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         accountPassword,
       );
 
-      // No conservar la contrase?a despu?s del intento.
+      // No conservar la contraseña después del intento.
       setAccountPassword('');
 
       if (!result.success) {
@@ -77,6 +121,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       setAccountUsername('');
       setShowAddAccount(false);
+      setAccountNotice('Cuenta agregada correctamente. Sigues en tu cuenta actual hasta seleccionar Cambiar.');
     } catch {
       setAccountPassword('');
       setAccountError('No fue posible agregar la cuenta.');
@@ -89,6 +134,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     if (isSwitchingAccount || isAddingAccount || isLoggingOut) return;
 
     setAccountError(null);
+    setAccountNotice(null);
 
     try {
       const result = await changeAuthorizedAccount(userId);
@@ -114,7 +160,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         setLogoutError(result.error);
         return;
       }
-      setShowUserDropdown(false);
+      closeAccountMenu();
     } finally {
       setIsLoggingOut(false);
     }
@@ -173,9 +219,14 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* User Switcher Dropdown */}
         {currentUser ? (
-          <div className="relative">
+          <div className="relative" ref={dropdownRef}>
             <button
-              onClick={() => setShowUserDropdown(!showUserDropdown)}
+              type="button"
+              aria-label="Menú de cuentas"
+              aria-expanded={showUserDropdown}
+              aria-controls={showUserDropdown ? 'account-switcher-panel' : undefined}
+              disabled={isAddingAccount || isSwitchingAccount || isLoggingOut}
+              onClick={() => showUserDropdown ? closeAccountMenu() : setShowUserDropdown(true)}
               className="flex items-center gap-2 p-1 pl-2.5 rounded-xl border border-[#23283a] bg-[#131620] hover:bg-[#1a1e2d] transition-colors"
             >
               <div className="text-right hidden sm:block">
@@ -197,8 +248,10 @@ export const TopBar: React.FC<TopBarProps> = ({
             {/* Dropdown Menu */}
             {showUserDropdown && (
               <div
-                className="absolute right-0 mt-2 w-64 bg-[#141724] border border-[#23283a] rounded-2xl shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
-                onMouseLeave={() => setShowUserDropdown(false)}
+                id="account-switcher-panel"
+                role="region"
+                aria-label="Cuentas de usuario"
+                className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-[#141724] border border-[#23283a] rounded-2xl shadow-2xl py-2 z-50 animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="px-4 py-2 border-b border-[#23283a]">
                   <p className="text-xs font-bold text-white truncate">{currentUser.artistName}</p>
@@ -212,7 +265,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <button
                     onClick={() => {
                       setCurrentTab('perfil');
-                      setShowUserDropdown(false);
+                      closeAccountMenu();
                     }}
                     className="w-full text-left px-4 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 flex items-center gap-2"
                   >
@@ -276,7 +329,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         </label>
 
                         <label className="block text-[11px] text-zinc-300">
-                          Contrase?a
+                          Contraseña
                           <input
                             type="password"
                             required
@@ -318,6 +371,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                         disabled={isSwitchingAccount || isLoggingOut}
                         onClick={() => {
                           setAccountError(null);
+                          setAccountNotice(null);
                           setShowAddAccount(true);
                         }}
                         className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-semibold text-amber-400 hover:bg-zinc-800 rounded-lg disabled:opacity-50"
@@ -330,6 +384,12 @@ export const TopBar: React.FC<TopBarProps> = ({
                     {isSwitchingAccount && (
                       <p role="status" className="text-xs text-zinc-400 mt-2">
                         Cambiando de cuenta...
+                      </p>
+                    )}
+
+                    {accountNotice && (
+                      <p role="status" className="mt-2 rounded-lg border border-emerald-400/25 bg-emerald-400/10 px-3 py-2 text-xs leading-relaxed text-emerald-300">
+                        {accountNotice}
                       </p>
                     )}
 
@@ -375,7 +435,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <button
                     onClick={() => {
                       onOpenAuth('register');
-                      setShowUserDropdown(false);
+                      closeAccountMenu();
                     }}
                     className="w-full text-left px-4 py-2 text-xs text-amber-400 hover:bg-zinc-800 flex items-center gap-2 font-semibold"
                   >
@@ -396,7 +456,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       type="button"
                       onClick={() => {
                         onOpenAccountDeletion();
-                        setShowUserDropdown(false);
+                        closeAccountMenu();
                       }}
                       className="w-full text-left px-4 py-2 text-xs text-red-400 hover:bg-zinc-800 flex items-center gap-2 font-semibold"
                     >

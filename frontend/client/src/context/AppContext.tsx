@@ -299,6 +299,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [authorizedAccounts, setAuthorizedAccounts] =
     useState<DAuthorizedAccount[]>([]);
+  const accountListRevision = useRef(0);
 
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const switchingAccountRef = useRef(false);
@@ -1423,11 +1424,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let cancelled = false;
     const expectedId = authenticatedId.current;
+    const expectedRevision = accountListRevision.current;
 
     void DjangoApi.getAuthorizedAccounts()
       .then((result) => {
         if (
           !cancelled &&
+          accountListRevision.current === expectedRevision &&
           expectedId !== null &&
           authenticatedId.current === expectedId &&
           String(result.active_user_id) === expectedId
@@ -1436,7 +1439,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       })
       .catch(() => {
-        if (!cancelled) setAuthorizedAccounts([]);
+        if (!cancelled && accountListRevision.current === expectedRevision) setAuthorizedAccounts([]);
       });
 
     return () => {
@@ -1449,7 +1452,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (CONFIGURED_MODE !== 'hybrid' || !authenticatedId.current) {
         return {
           success: false,
-          error: 'Debes iniciar sesi?n para agregar otra cuenta.',
+          error: 'Debes iniciar sesión para agregar otra cuenta.',
         };
       }
 
@@ -1467,10 +1470,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           setAuthorizedAccounts([]);
           return {
             success: false,
-            error: 'La sesi?n cambi?. Recarga la p?gina para continuar.',
+            error: 'La sesión cambió. Recarga la página para continuar.',
           };
         }
 
+        accountListRevision.current += 1;
         setAuthorizedAccounts(result.accounts);
 
         return { success: true };
@@ -1489,14 +1493,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (CONFIGURED_MODE !== 'hybrid' || !authenticatedId.current) {
         return {
           success: false,
-          error: 'Debes iniciar sesi?n para cambiar de cuenta.',
+          error: 'Debes iniciar sesión para cambiar de cuenta.',
         };
       }
 
       if (!Number.isSafeInteger(userId) || userId <= 0) {
         return {
           success: false,
-          error: 'Selecciona una cuenta v?lida.',
+          error: 'Selecciona una cuenta válida.',
         };
       }
 
@@ -1517,20 +1521,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const result = await DjangoApi.switchAuthorizedAccount(userId);
 
-        // Django ya cambi? la identidad. Aunque una respuesta inesperada
-        // indique otra cuenta, recargar es lo m?s seguro para eliminar
-        // completamente los estados privados de la sesi?n anterior.
+        // Django ya cambió la identidad. Aunque una respuesta inesperada
+        // indique otra cuenta, recargar es lo más seguro para eliminar
+        // completamente los estados privados de la sesión anterior.
         if (result.active_user_id !== userId) {
           window.location.reload();
           return {
             success: false,
-            error: 'La sesi?n cambi? y necesita recargarse.',
+            error: 'La sesión cambió y necesita recargarse.',
           };
         }
 
         // Descarta toda la memoria React, peticiones pendientes, carrito,
         // compras, ventas, reproductor y cualquier dato de la cuenta anterior.
-        // Django volver? a confirmar la sesi?n al iniciar la aplicaci?n.
+        // Django volverá a confirmar la sesión al iniciar la aplicación.
         window.location.reload();
 
         return { success: true };

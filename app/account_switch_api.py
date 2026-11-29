@@ -181,7 +181,10 @@ def account_add_api(request):
     )
 
     if user is None or not user.is_active:
-        return error("Credenciales incorrectas.", 401)
+        return JsonResponse({
+            "detail": "Credenciales incorrectas.",
+            "code": "additional_credentials_invalid",
+        }, status=401)
 
     entries = valid_accounts(request)
     entries = [item for item in entries if item["id"] != user.pk]
