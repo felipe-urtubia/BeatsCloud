@@ -5421,3 +5421,63 @@ Se revisó el flujo de descarga después del pago: compra Webpay, biblioteca de 
 - Terminal actual: `Texto pegado(20261128-230345).txt`, `Texto pegado(20261128-230857).txt`, `Texto pegado(20261128-231817).txt`, `Texto pegado(20261128-232816).txt`, y salidas de prueba integrada, commit, integración, smoke final y cierre documental compartidas en el chat.
 - Capturas de Render y Vercel compartidas en el chat actual.
 - Algunos hitos previos se recuperaron de resúmenes de conversaciones anteriores; no se ha reconstruido cada comando o commit histórico no disponible. Este registro es consolidado, no una copia íntegra de ambos chats.
+
+
+---
+
+## 28-11-2026 - DDPB-61 - CIERRE TECNICO VALIDADO
+
+### Historia de usuario
+
+Como productor, quiero ingresar en que consiste
+la suscripcion para darle un valor.
+
+### Funcionalidades verificadas
+
+- Creacion de planes de suscripcion.
+- Nombre, descripcion y beneficios.
+- Precio entero positivo en CLP.
+- Duracion en meses o anios.
+- Persistencia en PostgreSQL.
+- Edicion de planes propios.
+- Visualizacion desde cuentas de artista.
+- Desactivacion y reactivacion.
+- Restricciones de autenticacion, rol y titularidad.
+- Conservacion de la duracion contractual anterior.
+
+### Evidencias tecnicas
+
+- app/models.py.
+- app/subscription_plans.py.
+- app/api_shim.py.
+- app/test_subscription_contracts.py.
+- frontend/client/src/components/ProducerProfilePage.tsx.
+
+### Resultados de validacion
+
+- Pruebas existentes: 12/12 aprobadas.
+- Pruebas complementarias temporales: 6/6 aprobadas.
+- Total especifico DDPB-61: 18/18.
+- Migraciones aplicadas en base temporal: 38/38.
+- Django system check: sin errores.
+- Bases temporales eliminadas correctamente.
+- Formulario verificado visualmente en produccion.
+- Creacion, persistencia y edicion verificadas en React local.
+- Visualizacion desde artista verificada.
+- Desactivacion y reactivacion verificadas.
+- Plan de prueba conservado inactivo en PostgreSQL local.
+
+### Alcance
+
+- Funcionalidad existente reutilizada.
+- Sin modificaciones de codigo funcional.
+- Sin nuevas migraciones.
+- Sin nuevas dependencias.
+- Sin pagos reales.
+- Sin modificaciones de datos de produccion.
+- Descripcion y beneficios opcionales.
+- No requiere un nuevo despliegue funcional.
+- Las 12 pruebas existentes forman parte de la
+  cobertura anterior y no se suman nuevamente al total general.
+
+Estado: cierre tecnico completado.
