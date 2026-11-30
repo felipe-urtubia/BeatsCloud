@@ -2196,6 +2196,10 @@ def pago(request):
         return_url = request.build_absolute_uri(reverse('exito_carrito'))
         amount = transaction.amount
 
+        from .webpay_payment_origin import require_payment_operation
+
+        require_payment_operation(transaction, allow_legacy_test=True)
+
         # Credenciales oficiales del ambiente de integración de Webpay Plus.
         tx = Transaction(
             options=WebpayOptions(
@@ -2594,6 +2598,10 @@ def realizar_pago(request, suscripcion_id):
         )
 
         amount = int(order.amount)
+
+        from .webpay_payment_origin import require_payment_operation
+
+        require_payment_operation(order, allow_legacy_test=True)
 
         tx = Transaction(
             options=WebpayOptions(

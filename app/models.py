@@ -235,6 +235,25 @@ class Compra(models.Model):
         return str(self.id)
 
 class WebpayTransaction(models.Model):
+    class PaymentEnvironment(models.TextChoices):
+        UNKNOWN = "UNKNOWN", "Desconocido"
+        TEST = "TEST", "Integracion"
+        LIVE = "LIVE", "Produccion"
+
+    payment_environment = models.CharField(
+        max_length=7,
+        choices=PaymentEnvironment.choices,
+        default=PaymentEnvironment.UNKNOWN,
+        editable=False,
+    )
+
+    payment_merchant_fingerprint = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        editable=False,
+    )
+
     archived_for_review = models.BooleanField(default=False, db_index=True)
     archived_at = models.DateTimeField(null=True, blank=True)
     archive_reason = models.CharField(max_length=160, blank=True)
@@ -300,6 +319,23 @@ class WebpayTransaction(models.Model):
         choices=ESTADO_CHOICES,
         default=ESTADO_PENDIENTE,
     )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        payment_environment="UNKNOWN",
+                        payment_merchant_fingerprint="",
+                    )
+                    | models.Q(
+                        payment_environment__in=["TEST", "LIVE"],
+                        payment_merchant_fingerprint__regex=r"^[0-9a-f]{64}$",
+                    )
+                ),
+                name="webpay_valid_payment_origin",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.buy_order} - {self.amount} - {self.status}"
@@ -772,6 +808,15 @@ class SubscriptionBreachDecision(models.Model):
         return f"Incumplimiento confirmado: reporte #{self.report_id}"
 
 
+class SubscriptionPenaltyPolicyVersion(models.Model):
+    """Global immutable contractual version, registered on first acceptance."""
+
+    version = models.CharField(max_length=80, primary_key=True)
+    digest = models.CharField(max_length=64)
+    policy_text = models.TextField(max_length=10000)
+    fine_amount_clp = models.PositiveBigIntegerField()
+
+
 class SubscriptionPenaltyPolicyAcceptance(models.Model):
     """Aceptacion expresa de una politica comercial por un productor."""
 
@@ -793,3 +838,112 @@ class SubscriptionPenaltyPolicyAcceptance(models.Model):
 
     def __str__(self):
         return f"Aceptacion {self.version} - productor #{self.producer_id}"
+
+class SubscriptionFinePayment(models.Model):
+    """Independent provider attempt for an existing contractual penalty."""
+
+    class Status(models.TextChoices):
+        STARTING = "STARTING", "Inicio reservado"
+        PENDING = "PENDING", "Pendiente de pago"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "Requiere revision"
+        AUTHORIZED = "AUTHORIZED", "Autorizado"
+        CANCELLED = "CANCELLED", "Cancelado"
+
+    resolution = models.ForeignKey(
+        SubscriptionBreachResolution, on_delete=models.PROTECT,
+        related_name="fine_payments",
+    )
+    payer = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="subscription_fine_payments",
+    )
+    amount_clp = models.PositiveBigIntegerField(editable=False)
+    payment_environment = models.CharField(
+        max_length=7, choices=[("TEST", "Integracion"), ("LIVE", "Produccion")],
+        editable=False,
+    )
+    payment_merchant_fingerprint = models.CharField(max_length=64, editable=False)
+    buy_order = models.CharField(max_length=26, unique=True, editable=False)
+    session_id = models.CharField(max_length=32, unique=True, editable=False)
+    webpay_token = models.CharField(
+        max_length=255, unique=True, null=True, blank=True, editable=False,
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.STARTING,
+        db_index=True, editable=False,
+    )
+    provider_authorization_code = models.CharField(
+        max_length=64, blank=True, default="", editable=False,
+    )
+    authorized_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["resolution"],
+                condition=~models.Q(status="CANCELLED"),
+                name="fine_one_non_cancelled_attempt",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount_clp__gte=1, amount_clp__lte=99999999),
+                name="fine_payment_valid_amount",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    payment_environment__in=["TEST", "LIVE"],
+                    payment_merchant_fingerprint__regex=r"^[0-9a-f]{64}$",
+                ),
+                name="fine_payment_valid_origin",
+            ),
+            models.CheckConstraint(
+                condition=(~models.Q(buy_order="") & ~models.Q(session_id="")),
+                name="fine_payment_required_identity",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(status__in=[
+                    "STARTING", "PENDING", "REVIEW_REQUIRED", "AUTHORIZED", "CANCELLED",
+                ]),
+                name="fine_payment_valid_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(status="STARTING", webpay_token__isnull=True)
+                    | models.Q(status="REVIEW_REQUIRED", webpay_token__isnull=True)
+                    | (models.Q(status__in=["PENDING", "REVIEW_REQUIRED", "AUTHORIZED", "CANCELLED"],
+                                webpay_token__isnull=False) & ~models.Q(webpay_token=""))
+                ),
+                name="fine_payment_token_state",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (models.Q(status="AUTHORIZED", authorized_at__isnull=False)
+                     & ~models.Q(provider_authorization_code=""))
+                    | (~models.Q(status="AUTHORIZED") & models.Q(
+                        authorized_at__isnull=True, provider_authorization_code=""))
+                ),
+                name="fine_payment_confirmation_evidence",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+
+        if not self.resolution_id:
+            return
+        resolution = self.resolution
+        original = resolution.payment
+        errors = {}
+        if self.payer_id != resolution.report.producer.user_id:
+            errors["payer"] = "El pagador debe ser el productor del reporte."
+        if self.amount_clp != resolution.fine_amount_clp:
+            errors["amount_clp"] = "El importe debe coincidir con la resolucion."
+        if (self.payment_environment != original.payment_environment
+                or self.payment_merchant_fingerprint != original.payment_merchant_fingerprint):
+            errors["payment_environment"] = "El origen debe coincidir con el pago original."
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Pago de penalizacion #{self.pk}"

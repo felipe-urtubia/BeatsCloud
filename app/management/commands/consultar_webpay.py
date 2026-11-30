@@ -9,6 +9,7 @@ from transbank.common.options import WebpayOptions
 from transbank.webpay.webpay_plus.transaction import Transaction
 
 from app.models import WebpayTransaction
+from app.webpay_payment_origin import allows_payment_operation
 
 
 class Command(BaseCommand):
@@ -35,6 +36,13 @@ class Command(BaseCommand):
             raise CommandError(
                 "La orden supera la ventana documentada "
                 "de consulta de siete dias."
+            )
+
+        if not allows_payment_operation(
+            orden, allow_legacy_test=True
+        ):
+            raise CommandError(
+                "Origen del pago incompatible. Requiere revision manual."
             )
 
         tx = Transaction(

@@ -26,7 +26,7 @@ class SubscriptionObligationsApiTests(TestCase):
         response = self.get(self.artist)
         self.assertEqual(response.status_code, 200)
         item = response.json()["obligations"][0]
-        self.assertEqual(item, {"report_id": self.row.report_id, "transaction_id": self.row.payment_id, "title":"Plan original", "refund_amount_clp":15000, "refund_status":"PENDING", "refund_confirmed_at":None})
+        self.assertEqual(item, {"resolution_id": self.row.pk, "report_id": self.row.report_id, "transaction_id": self.row.payment_id, "title":"Plan original", "refund_amount_clp":15000, "refund_status":"PENDING", "refund_confirmed_at":None})
         self.assertIn("no-store", response["Cache-Control"])
 
     def test_producer_fine_and_refund(self):
@@ -34,6 +34,7 @@ class SubscriptionObligationsApiTests(TestCase):
         self.assertEqual(data["owner_id"], str(self.producer.user_id))
         self.assertEqual(data["role"], "producer")
         item = data["obligations"][0]
+        self.assertEqual(item["resolution_id"], self.row.pk)
         self.assertEqual((item["fine_amount_clp"], item["fine_status"], item["refund_status"]), (1000,"PENDING","PENDING"))
         self.assertNotIn("secret-token", str(data))
         self.assertNotIn("private-policy", str(data))

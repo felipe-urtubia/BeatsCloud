@@ -5,13 +5,15 @@ import re
 
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
-from .models import SubscriptionPenaltyPolicyAcceptance, Usuario
+from .models import (
+    SubscriptionPenaltyPolicyAcceptance, SubscriptionPenaltyPolicyVersion, Usuario,
+)
 
 
 def current_policy():
@@ -50,11 +52,21 @@ def _matches(acceptance, policy):
                 and acceptance.fine_amount_clp == policy["fine_amount_clp"])
 
 
+def _version_conflict(policy):
+    if policy is None:
+        return False
+    version = SubscriptionPenaltyPolicyVersion.objects.filter(
+        pk=policy["version"],
+    ).first()
+    return version is not None and not _matches(version, policy)
+
+
 def _response(user_id, policy, acceptance=None, status=200):
-    matching = bool(policy and _matches(acceptance, policy))
+    conflict = _version_conflict(policy)
+    matching = bool(policy and not conflict and _matches(acceptance, policy))
     return JsonResponse({"owner_id": str(user_id), "enabled": policy is not None,
                          "policy": policy, "accepted": matching,
-                         "version_conflict": bool(policy and acceptance and not matching),
+                         "version_conflict": bool(conflict or (policy and acceptance and not matching)),
                          "accepted_at": acceptance.accepted_at.isoformat() if matching else None}, status=status)
 
 
@@ -96,15 +108,24 @@ def subscription_penalty_policy_api(request):
             return _error("Cuenta no disponible.", 403)
         if current_policy() != policy:
             return _error("Las condiciones cambiaron. Revisalas nuevamente.", 409)
+        if _version_conflict(policy):
+            return _error("Version reutilizada con condiciones distintas. Contacta a administracion.", 409)
         previous = SubscriptionPenaltyPolicyAcceptance.objects.filter(producer=producer, version=policy["version"]).first()
         if previous is not None:
             if not _matches(previous, policy):
                 return _error("Version reutilizada con condiciones distintas. Contacta a administracion.", 409)
             return _response(account.pk, policy, previous)
-        acceptance = SubscriptionPenaltyPolicyAcceptance.objects.create(
-            producer=producer, version=policy["version"], digest=policy["digest"],
-            policy_text=policy["text"], fine_amount_clp=policy["fine_amount_clp"],
-        )
+        try:
+            with transaction.atomic():
+                acceptance = SubscriptionPenaltyPolicyAcceptance.objects.create(
+                    producer=producer, version=policy["version"], digest=policy["digest"],
+                    policy_text=policy["text"], fine_amount_clp=policy["fine_amount_clp"],
+                )
+        except IntegrityError:
+            # The database arbitrates concurrent first acceptances.
+            if _version_conflict(policy):
+                return _error("Version reutilizada con condiciones distintas. Contacta a administracion.", 409)
+            raise
         return _response(account.pk, policy, acceptance, status=201)
 
 
@@ -117,6 +138,8 @@ def accepted_policy_for_contract(producer_id):
         if getattr(settings, "SUBSCRIPTION_PENALTY_POLICY", None) is not None:
             raise ValueError("Politica comercial invalida.")
         return None
+    if _version_conflict(policy):
+        raise ValueError("Version contractual incompatible. Contacta a administracion.")
     acceptance = SubscriptionPenaltyPolicyAcceptance.objects.filter(
         producer_id=producer_id, version=policy["version"],
     ).first()

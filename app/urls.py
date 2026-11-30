@@ -204,3 +204,17 @@ urlpatterns += [
 
 from .subscription_obligations_api import subscription_obligations_api
 urlpatterns += [path("api/subscription-obligations/", subscription_obligations_api, name="api_subscription_obligations")]
+
+from .subscription_economic_evidence_api import subscription_economic_evidence_api
+urlpatterns += [path("api/subscription-economic-evidence/", subscription_economic_evidence_api, name="api_subscription_economic_evidence")]
+
+from .subscription_fine_payments_api import (
+    subscription_fine_payments_api, subscription_fine_return_api,
+    subscription_fine_confirm_api, subscription_fine_recover_api,
+)
+urlpatterns += [
+    path("api/subscription-fine-payments/", subscription_fine_payments_api, name="api_subscription_fine_payments"),
+    path("api/subscription-fine-payments/return/", subscription_fine_return_api, name="api_subscription_fine_return"),
+    path("api/subscription-fine-payments/confirm/", subscription_fine_confirm_api, name="api_subscription_fine_confirm"),
+    path("api/subscription-fine-payments/recover/", subscription_fine_recover_api, name="api_subscription_fine_recover"),
+]

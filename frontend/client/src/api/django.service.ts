@@ -1,5 +1,7 @@
 import { validatePenaltyPolicy, type PenaltyPolicyResponse } from './subscriptionPenaltyPolicy';
 import { validateObligations, type ObligationsResponse } from './subscriptionObligations';
+import { validateEconomicEvidence, validateFineAvailability, type EconomicEvidence, type FineAvailability } from './subscriptionEconomicEvidence';
+import {validateFineResult, type FineResult} from './subscriptionFinePaymentUi';
 import { validateDefenseReport, type ProducerDefenseList, type ProducerDefenseCreated } from './subscriptionDefenses';
 import type {
   SubscriptionQuote,
@@ -725,6 +727,35 @@ export const DjangoApi = {
     }
 
     return result;
+  },
+
+  startSubscriptionFine: async (ownerId: string, resolutionId: number, amount: number, environment: 'TEST'|'LIVE', signal?: AbortSignal): Promise<FineResult> => {
+    signal?.throwIfAborted(); await ensureCsrf(); signal?.throwIfAborted();
+    const result=await request<unknown>('/api/subscription-fine-payments/', {method:'POST',cache:'no-store',signal,headers:{'X-Report-Owner':ownerId},body:JSON.stringify({resolution_id:resolutionId,accept:true,environment,amount_clp:amount})});
+    signal?.throwIfAborted(); return validateFineResult(result,ownerId,'start',undefined,environment);
+  },
+  confirmSubscriptionFine: async (ownerId: string, ticket: string, signal?: AbortSignal): Promise<FineResult> => {
+    signal?.throwIfAborted(); await ensureCsrf(); signal?.throwIfAborted();
+    const result=await request<unknown>('/api/subscription-fine-payments/confirm/', {method:'POST',cache:'no-store',signal,headers:{'X-Report-Owner':ownerId},body:JSON.stringify({ticket})});
+    signal?.throwIfAborted(); return validateFineResult(result,ownerId,'confirm');
+  },
+  recoverSubscriptionFine: async (ownerId: string, attemptId: number, environment: 'TEST'|'LIVE', signal?: AbortSignal): Promise<FineResult> => {
+    signal?.throwIfAborted(); await ensureCsrf(); signal?.throwIfAborted();
+    const result=await request<unknown>('/api/subscription-fine-payments/recover/', {method:'POST',cache:'no-store',signal,headers:{'X-Report-Owner':ownerId},body:JSON.stringify({attempt_id:attemptId})});
+    signal?.throwIfAborted(); return validateFineResult(result,ownerId,'recover',attemptId,environment);
+  },
+
+  subscriptionEconomicEvidence: async (ownerId: string, resolutionId: number, amount: number, kind: 'fine' | 'refund', signal?: AbortSignal): Promise<EconomicEvidence> => {
+    signal?.throwIfAborted();
+    const data = await request<unknown>(`/api/subscription-economic-evidence/?resolution_id=${resolutionId}`, {cache:'no-store',signal,headers:{'X-Report-Owner':ownerId}});
+    signal?.throwIfAborted();
+    return validateEconomicEvidence(data,ownerId,resolutionId,amount,kind);
+  },
+  subscriptionFineAvailability: async (ownerId: string, resolutionId: number, amount: number, signal?: AbortSignal): Promise<FineAvailability> => {
+    signal?.throwIfAborted();
+    const data = await request<unknown>(`/api/subscription-fine-payments/?resolution_id=${resolutionId}`, {cache:'no-store',signal,headers:{'X-Report-Owner':ownerId}});
+    signal?.throwIfAborted();
+    return validateFineAvailability(data,ownerId,resolutionId,amount);
   },
 
   subscriptionObligations: async (ownerId: string, producer: boolean, page: number, signal?: AbortSignal): Promise<ObligationsResponse> => {

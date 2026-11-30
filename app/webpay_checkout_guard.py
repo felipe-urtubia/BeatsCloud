@@ -1,5 +1,7 @@
 import secrets
 
+from .webpay_payment_origin import current_payment_origin
+
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -28,6 +30,11 @@ def create_pending_webpay_order(
         raise PaymentStartBlocked(
             "Debes confirmar una cotizacion antes de pagar."
         )
+
+    try:
+        payment_environment, merchant_fingerprint = current_payment_origin()
+    except ValueError as error:
+        raise PaymentStartBlocked(str(error)) from error
 
     snapshot = list(cart_snapshot or [])
 
@@ -209,6 +216,8 @@ def create_pending_webpay_order(
                     )
 
         return WebpayTransaction.objects.create(
+            payment_environment=payment_environment,
+            payment_merchant_fingerprint=merchant_fingerprint,
             user=user,
             buy_order=secrets.token_hex(12),
             session_id=_webpay_session_token_hex(16),

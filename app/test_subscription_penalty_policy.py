@@ -7,7 +7,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from .models import SubscriptionPenaltyPolicyAcceptance as Acceptance, SubscriptionBreachResolution, Usuario
-from .subscription_penalty_policy import current_policy
+from .subscription_penalty_policy import current_policy, accepted_policy_for_contract
+from .models import SubscriptionPenaltyPolicyVersion as Version
 
 # Condiciones ficticias exclusivamente para pruebas.
 POLICY = {"version": "test-v1", "text": "Condiciones ficticias de prueba: multa y devolucion integral.", "fine_amount_clp": 1000}
@@ -131,3 +132,71 @@ class SubscriptionPenaltyPolicyTests(TestCase):
             Acceptance.objects.filter(pk=row.pk).update(fine_amount_clp=0)
         with self.assertRaises(ProtectedError):
             self.producer.delete()
+
+    def test_13_global_version_conflict_other_producer(self):
+        self.assertEqual(self.submit().status_code, 201)
+        self.client.force_login(self.other.user)
+        self.owner = str(self.other.user_id)
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY={**POLICY, "fine_amount_clp": 2000}):
+            data = self.get().json()
+            self.assertFalse(data["accepted"])
+            self.assertTrue(data["version_conflict"])
+            self.assertEqual(self.submit().status_code, 409)
+            with self.assertRaises(ValueError):
+                accepted_policy_for_contract(self.other.pk)
+        self.assertEqual(Acceptance.objects.count(), 1)
+        self.assertEqual(Version.objects.get(pk=POLICY["version"]).fine_amount_clp, 1000)
+
+    def test_14_shared_version_identical_terms(self):
+        self.assertEqual(self.submit().status_code, 201)
+        self.client.force_login(self.other.user)
+        self.owner = str(self.other.user_id)
+        self.assertEqual(self.submit().status_code, 201)
+        self.assertEqual(Version.objects.count(), 1)
+        self.assertEqual(Acceptance.objects.count(), 2)
+
+    def test_15_direct_insert_conflict_rejected(self):
+        self.assertEqual(self.submit().status_code, 201)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Acceptance.objects.create(
+                producer=self.other, version=POLICY["version"],
+                digest="a" * 64, policy_text=POLICY["text"], fine_amount_clp=2000,
+            )
+        self.assertEqual(Acceptance.objects.count(), 1)
+
+    def test_16_accepted_terms_immutable(self):
+        self.assertEqual(self.submit().status_code, 201)
+        row = Acceptance.objects.get()
+        for change in ({"fine_amount_clp": 2000}, {"digest": "a" * 64},
+                       {"version": "new"}, {"policy_text": "Different terms"},
+                       {"producer_id": self.other.pk}):
+            with self.subTest(change=change):
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Acceptance.objects.filter(pk=row.pk).update(**change)
+
+    def test_17_global_version_immutable(self):
+        self.assertEqual(self.submit().status_code, 201)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Version.objects.filter(pk=POLICY["version"]).update(fine_amount_clp=2000)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Version.objects.filter(pk=POLICY["version"]).delete()
+
+    def test_18_version_reserved_and_acceptance_deletion_denied(self):
+        self.assertEqual(self.submit().status_code, 201)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Acceptance.objects.all().delete()
+        self.assertEqual(Acceptance.objects.count(), 1)
+        self.assertEqual(Version.objects.count(), 1)
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY={**POLICY, "fine_amount_clp": 2000}):
+            self.assertTrue(self.get().json()["version_conflict"])
+            self.assertEqual(self.submit().status_code, 409)
+
+    def test_19_acceptance_timestamp_immutable(self):
+        from datetime import timedelta
+        self.assertEqual(self.submit().status_code, 201)
+        row = Acceptance.objects.get()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Acceptance.objects.filter(pk=row.pk).update(accepted_at=row.accepted_at + timedelta(seconds=1))
+        original = row.accepted_at
+        row.refresh_from_db()
+        self.assertEqual(row.accepted_at, original)

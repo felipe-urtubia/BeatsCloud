@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import ts from 'typescript';
+const source = readFileSync(new URL('./subscriptionEconomicEvidence.ts',import.meta.url),'utf8');
+const {outputText} = ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}});
+const {validateEconomicEvidence,validateFineAvailability} = await import('data:text/javascript;base64,'+Buffer.from(outputText).toString('base64'));
+const fine={owner_id:'7',resolution_id:9,kind:'fine',amount_clp:1000,currency:'CLP',environment:'TEST',status:'PENDING',receipt:null};
+const receipt={reference:'BC-FINE-9',kind:'fine',resolution_id:9,amount_clp:1000,currency:'CLP',environment:'TEST',confirmed_at:'2026-01-01T00:00:00Z',evidence_type:'INTERNAL_PROVIDER_CONFIRMATION',bank_settlement_verified:false};
+const verified={...fine,status:'CONFIRMED',receipt};
+const validate=x=>validateEconomicEvidence(x,'7',9,1000,'fine');
+test('pending evidence and confirmed internal receipt',()=>{assert.equal(validate(fine),fine);assert.equal(validate(verified),verified);});
+test('rejects wrong owner resolution amount or kind',()=>{for(const diff of [{owner_id:'8'},{resolution_id:10},{amount_clp:1},{kind:'refund'},{currency:'USD'},{status:['PENDING']}])assert.throws(()=>validate({...fine,...diff}));});
+test('does not accept premature or missing receipt',()=>{assert.throws(()=>validate({...fine,receipt}));assert.throws(()=>validate({...verified,receipt:null}));});
+test('rejects inconsistent receipt and bank claim',()=>{for(const diff of [{reference:'BC-FINE-10'},{environment:'LIVE'},{amount_clp:1},{bank_settlement_verified:true},{confirmed_at:'bad'}])assert.throws(()=>validate({...verified,receipt:{...receipt,...diff}}));});
+test('unknown origin cannot support confirmed evidence',()=>{assert.throws(()=>validate({...verified,environment:'UNKNOWN',receipt:{...receipt,environment:'UNKNOWN'}}));});
+const availability={owner_id:'7',resolution_id:9,amount_clp:1000,fine_status:'PENDING',environment:'TEST',enabled:true,attempt_id:null,status:null};
+test('availability permits known environments and consistent attempt',()=>{const v=x=>validateFineAvailability(x,'7',9,1000);assert.equal(v(availability),availability);assert.equal(v({...availability,attempt_id:4,status:'PENDING'}).attempt_id,4);for(const diff of [{enabled:true,environment:'UNKNOWN'},{owner_id:'8'},{attempt_id:4},{status:'AUTHORIZED'},{attempt_id:0,status:'PENDING'}])assert.throws(()=>v({...availability,...diff}));});
+
+test('LIVE availability must be explicitly enabled by server',()=>{const v=x=>validateFineAvailability(x,'7',9,1000);assert.equal(v({...availability,environment:'LIVE'}).enabled,true);assert.equal(v({...availability,environment:'LIVE',enabled:false}).enabled,false);});

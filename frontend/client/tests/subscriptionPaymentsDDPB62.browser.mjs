@@ -20,7 +20,7 @@ let browser;
 for (const channel of ['msedge','chrome']) { try { browser=await chromium.launch({channel,headless:true}); break; } catch {} }
 if (!browser) throw new Error('Edge or Chrome required');
 let failures=0;
-async function scenario(name, active, wrongOwner, run, refundedMode = false, defenseMode = 'none', policyMode = 'disabled', obligationMode = 'empty', checkoutMode = 'none') {
+async function scenario(name, active, wrongOwner, run, refundedMode = false, defenseMode = 'none', policyMode = 'disabled', obligationMode = 'empty', checkoutMode = 'none', fineMode = 'disabled') {
   let policyAccepted=false;
   let defenseReport = {id:901,subscription_title:'Reporte privado de prueba',reason:'MISSING_BENEFITS',reason_label:'Beneficios no entregados',description:'Reporte original de prueba',status:defenseMode==='closed'?'RESOLVED':'IN_REVIEW',status_label:defenseMode==='closed'?'Resuelto':'En revisión',resolution:'',created_at:start,can_submit_defense:defenseMode!=='closed',defense:null};
   const paymentRow = refundedMode ? {...delivered,state:'refunded',period:{...period,active:false},can_recover:false} : delivered;
@@ -30,7 +30,14 @@ async function scenario(name, active, wrongOwner, run, refundedMode = false, def
   page.on('pageerror', e=>errors.push(e.message));
   await ctx.route('**/*', async route=>{
     const req=route.request(); const url=new URL(req.url()); const p=url.pathname; const method=req.method();
-    if(url.origin!==origin) return route.abort();
+    if(url.origin!==origin) {
+      const target = fineMode === 'live' ? 'https://webpay3g.transbank.cl/webpayserver/initTransaction' : 'https://webpay3gint.transbank.cl/webpayserver/initTransaction';
+      if (['live','test'].includes(fineMode) && req.url()===target && method==='POST') {
+        mutations.push({path:'mock-webpay',body:Object.fromEntries(new URLSearchParams(req.postData()||''))});
+        return route.fulfill({status:200,contentType:'text/html',body:'<html><body>Proveedor simulado sin dinero real</body></html>'});
+      }
+      return route.abort();
+    }
     const json=(value,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(value)});
     if(p.startsWith('/api/')) {
       const owner=String(active.id); const header=req.headers()['x-subscription-owner'];
@@ -55,9 +62,38 @@ async function scenario(name, active, wrongOwner, run, refundedMode = false, def
         }
         if(p.endsWith('/received/') && method==='GET') return json({...envelope,contracts:(['all',paymentRow.state].includes(url.searchParams.get('status') || 'all'))?[{...paymentRow,buyer_id:'42',buyer_username:artist.username}]:[]});
       }
+      if(p==='/api/subscription-economic-evidence/') {
+        if(method!=='GET' || req.headers()['x-report-owner']!==owner || url.searchParams.get('resolution_id')!=='91') return json({detail:'Invalid evidence scope'},409);
+        const kind=active.id===43?'fine':'refund';
+        const amount=kind==='fine'?1000:15000;
+        const environment=fineMode==='live'?'LIVE':'TEST';
+        const confirmed=fineMode==='receipt';
+        return json({owner_id:owner,resolution_id:91,kind,amount_clp:amount,currency:'CLP',environment,status:confirmed?'CONFIRMED':'PENDING',receipt:confirmed?{reference:'BC-'+kind.toUpperCase()+'-91',kind,resolution_id:91,amount_clp:amount,currency:'CLP',environment,confirmed_at:start,evidence_type:'INTERNAL_PROVIDER_CONFIRMATION',bank_settlement_verified:false}:null});
+      }
+      if(p.startsWith('/api/subscription-fine-payments/')) {
+        if(active.id!==43 || req.headers()['x-report-owner']!==owner) return json({detail:'Wrong owner'},409);
+        const environment=fineMode==='live'?'LIVE':'TEST';
+        const enabled=['live','test','recover'].includes(fineMode);
+        if(method==='GET' && p==='/api/subscription-fine-payments/' && url.searchParams.get('resolution_id')==='91') return json({owner_id:owner,resolution_id:91,amount_clp:1000,fine_status:fineMode==='recover'?'REVIEW_REQUIRED':'PENDING',environment,enabled,attempt_id:fineMode==='recover'?701:null,status:fineMode==='recover'?'REVIEW_REQUIRED':null});
+        if(method!=='POST' || req.headers()['x-csrftoken']!=='ddpb62-test-csrf' || !enabled) return json({detail:'Blocked'},409);
+        const body=req.postDataJSON(); mutations.push({path:p,body,csrf:req.headers()['x-csrftoken']});
+        if(p==='/api/subscription-fine-payments/' && ['live','test'].includes(fineMode)) {
+          assert.deepEqual(body,{resolution_id:91,accept:true,environment,amount_clp:1000});
+          return json({owner_id:owner,attempt_id:701,status:'PENDING',environment,url:environment==='LIVE'?'https://webpay3g.transbank.cl/webpayserver/initTransaction':'https://webpay3gint.transbank.cl/webpayserver/initTransaction',token:'fake-fine-token'});
+        }
+        if(p==='/api/subscription-fine-payments/confirm/' && ['live','test'].includes(fineMode)) {
+          assert.deepEqual(body,{ticket:'fake-ticket:abc'});
+          return json({owner_id:owner,attempt_id:701,status:'AUTHORIZED',environment});
+        }
+        if(p==='/api/subscription-fine-payments/recover/' && fineMode==='recover') {
+          assert.deepEqual(body,{attempt_id:701});
+          return json({owner_id:owner,attempt_id:701,status:'REVIEW_REQUIRED',environment});
+        }
+        return json({detail:'Blocked'},409);
+      }
       if(p==='/api/subscription-obligations/') {
         if(method!=='GET' || req.headers()['x-report-owner']!==owner) return json({detail:'Blocked'},409);
-        const row={report_id:82,transaction_id:501,title:'Obligación de prueba',refund_amount_clp:15000,refund_status:'PENDING',refund_confirmed_at:null};
+        const row={resolution_id:91,report_id:82,transaction_id:501,title:'Obligación de prueba',refund_amount_clp:15000,refund_status:'PENDING',refund_confirmed_at:null};
         const obligations=obligationMode==='empty'?[]:[active.id===43?{...row,fine_amount_clp:1000,fine_status:'PENDING',fine_confirmed_at:null}:row];
         return json({owner_id:obligationMode==='wrong'?'999':owner,role:active.id===43?'producer':'artist',page:Number(url.searchParams.get('page')),has_more:false,obligations});
       }
@@ -270,6 +306,53 @@ try {
     const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
     await panel.getByText(/La versión tiene condiciones incompatibles/).waitFor(); assert.equal(await panel.getByRole('checkbox').count(),0); assert.equal(mutations.length,0);
   },false,'none','conflict');
+  await scenario('disabled fine cannot initiate',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento econ\u00f3mico de reportes'});
+    await panel.getByRole('button',{name:'Consultar pago de multa'}).click();
+    await panel.getByText('Servicio de cobro no habilitado.',{exact:true}).waitFor();
+    assert.equal(await panel.getByRole('button',{name:/Pagar multa/}).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'none','disabled','pending','none','disabled');
+  for (const mode of ['test','live']) {
+    await scenario('fine '+mode+' voluntary checkout and return',producer,false,async ({page,mutations})=>{
+      const panel=page.getByRole('region',{name:'Seguimiento econ\u00f3mico de reportes'});
+      await panel.getByRole('button',{name:'Consultar pago de multa'}).click();
+      const pay=panel.getByRole('button',{name:'Pagar multa ('+mode.toUpperCase()+')',exact:true});
+      await pay.waitFor(); assert.equal(await pay.isEnabled(),false);
+      await panel.getByRole('checkbox').check();
+      await pay.click();
+      await page.getByText('Proveedor simulado sin dinero real',{exact:true}).waitFor();
+      assert.equal(mutations.length,2);
+      assert.equal(mutations[0].path,'/api/subscription-fine-payments/');
+      assert.deepEqual(mutations[1],{path:'mock-webpay',body:{token_ws:'fake-fine-token'}});
+      await page.goto(origin+'/?fine_return=confirm&fine_ticket=fake-ticket%3Aabc',{waitUntil:'domcontentloaded'});
+      const notice=page.getByRole('region',{name:'Retorno de penalizacion Webpay'});
+      const confirm=notice.getByRole('button',{name:'Confirmar pago de multa'});
+      await confirm.waitFor();
+      assert.equal(new URL(page.url()).searchParams.has('fine_ticket'),false);
+      assert.equal(mutations.length,2);
+      await confirm.click();
+      await notice.getByText(mode==='live'?/Pago LIVE autorizado por el servidor/:/Pago de prueba autorizado por el servidor/).waitFor();
+      assert.equal(mutations.length,3);
+      assert.equal(mutations[2].path,'/api/subscription-fine-payments/confirm/');
+      assert.equal(await confirm.count(),0);
+    },false,'none','disabled','pending','none',mode);
+  }
+  await scenario('uncertain fine recovery only',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento econ\u00f3mico de reportes'});
+    await panel.getByRole('button',{name:'Consultar pago de multa'}).click();
+    await panel.getByRole('button',{name:'Consultar estado del pago (sin repetir cobro)'}).click();
+    await panel.getByText(/Pago sin confirmacion definitiva/).waitFor();
+    assert.equal(mutations.length,1); assert.equal(mutations[0].path,'/api/subscription-fine-payments/recover/');
+    assert.equal(await panel.getByRole('button',{name:/Pagar multa/}).count(),0);
+  },false,'none','disabled','pending','none','recover');
+  await scenario('artist private refund evidence',artist,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento econ\u00f3mico de reportes'});
+    await panel.getByRole('button',{name:'Consultar comprobante de devolucion'}).click();
+    await panel.getByText('Comprobante interno BC-REFUND-91',{exact:true}).waitFor();
+    await panel.getByText('No es documento tributario ni acredita abono bancario.',{exact:true}).waitFor();
+    assert.equal(mutations.length,0); assert.equal(await panel.getByRole('button',{name:/Pagar multa/}).count(),0);
+  },false,'none','disabled','pending','none','receipt');
   await scenario('artist sees own refund only',artist,false,async ({page,mutations})=>{
     const panel=page.getByRole('region',{name:'Seguimiento económico de reportes'});
     await panel.getByText(/Devolución pendiente:/).waitFor();
@@ -322,5 +405,5 @@ try {
     assert.equal(mutations.length,0);
   },false,'none','disabled','empty','invalid');
 } finally { await browser.close(); }
-console.log(`DDPB62 BROWSER: ${20-failures}/20 PASS`);
+console.log(`DDPB62 BROWSER: ${25-failures}/25 PASS`);
 if(failures) process.exitCode=1;

@@ -117,9 +117,9 @@ class SubscriptionBreachObligationTests(TestCase):
                 self.reject()
 
     def test_09_late_acceptance(self):
-        SubscriptionPenaltyPolicyAcceptance.objects.filter(pk=self.acceptance.pk).update(accepted_at=self.payment.timestamp + timedelta(seconds=1))
-        self.acceptance.refresh_from_db()
-        self.update_evidence(accepted_at=self.acceptance.accepted_at.isoformat())
+        # Historical corruption fixture: leave immutable acceptance untouched.
+        WebpayTransaction.objects.filter(pk=self.payment.pk).update(
+            timestamp=self.acceptance.accepted_at - timedelta(seconds=1))
         self.reject()
 
     def test_10_policy_change_preserves_historical_amount(self):

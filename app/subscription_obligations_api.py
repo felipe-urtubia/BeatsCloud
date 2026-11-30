@@ -34,7 +34,7 @@ def subscription_obligations_api(request):
     for row in rows[:20]:
         snapshot = row.payment.suscripcion_snapshot
         title = snapshot.get("detalle") if isinstance(snapshot, dict) else None
-        item = {"report_id": row.report_id, "transaction_id": row.payment_id,
+        item = {"resolution_id": row.pk, "report_id": row.report_id, "transaction_id": row.payment_id,
             "title": title if isinstance(title, str) and title.strip() else "Plan #" + str(row.report.subscription_id),
             "refund_amount_clp": row.refund_amount_clp, "refund_status": row.refund_status,
             "refund_confirmed_at": row.refund_confirmed_at.isoformat() if row.refund_confirmed_at else None}

@@ -11,9 +11,11 @@ from django.utils import timezone
 
 from .models import SubscriptionBreachResolution, WebpayTransaction
 from .subscription_breach_obligations import register_breach_obligations
+from .webpay_payment_origin import allows_payment_operation
 
 Status = SubscriptionBreachResolution.RefundStatus
 STALE_AFTER = timedelta(minutes=15)
+STATUS_QUERY_WINDOW = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -25,6 +27,9 @@ class Claim:
     order: str
     session: str
     amount: int
+    payment_environment: str
+    payment_merchant_fingerprint: str
+    timestamp: object
 
 
 def _enabled():
@@ -32,6 +37,32 @@ def _enabled():
         raise ValidationError("Procesamiento de devoluciones deshabilitado.")
     if connection.in_atomic_block or not connection.get_autocommit():
         raise ValidationError("La devolucion requiere una transaccion independiente.")
+
+
+def _mode_allowed(environment):
+    if getattr(settings, "SUBSCRIPTION_REFUND_PROCESSING_ENABLED", False) is not True:
+        return False
+    if environment == "TEST":
+        return True
+    return (
+        environment == "LIVE"
+        and getattr(settings, "SUBSCRIPTION_REFUND_SDK_LIVE_ENABLED", False) is True
+        and getattr(settings, "SUBSCRIPTION_REFUND_LIVE_APPROVED", False) is True
+    )
+
+
+def _within_window(payment):
+    age = timezone.now() - payment.timestamp
+    return timedelta(0) <= age < STATUS_QUERY_WINDOW
+
+
+def _require_origin(payment, expected_environment):
+    if (not _mode_allowed(expected_environment)
+        or payment.payment_environment != expected_environment
+        or not allows_payment_operation(payment)):
+        raise ValidationError("Origen comercial no habilitado para devolucion.")
+    if not _within_window(payment):
+        raise ValidationError("Fuera de ventana de consulta. Requiere revision manual.")
 
 
 def _amount(value, expected):
@@ -95,7 +126,7 @@ def _accepted(response, claim):
 
 
 @transaction.atomic(durable=True)
-def _claim(resolution_id, actor_id, *, reconcile=False):
+def _claim(resolution_id, actor_id, *, reconcile=False, expected_environment="TEST"):
     # Reuse the existing validation and lock order: report, payment, resolution.
     report_id = SubscriptionBreachResolution.objects.filter(
         pk=resolution_id
@@ -110,7 +141,12 @@ def _claim(resolution_id, actor_id, *, reconcile=False):
     row = SubscriptionBreachResolution.objects.select_for_update().get(pk=resolution_id)
     payment = WebpayTransaction.objects.get(pk=row.payment_id)
     if row.refund_status == Status.CONFIRMED:
+        if (not _mode_allowed(expected_environment)
+            or payment.payment_environment != expected_environment
+            or not allows_payment_operation(payment)):
+            raise ValidationError("Origen comercial no habilitado para devolucion.")
         return None, row.refund_status
+    _require_origin(payment, expected_environment)
     if (payment.status != WebpayTransaction.ESTADO_AUTORIZADO
         or payment.archived_for_review or not payment.webpay_token
         or not payment.fulfilled_at or payment.fulfilled_at > timezone.now()
@@ -134,7 +170,9 @@ def _claim(resolution_id, actor_id, *, reconcile=False):
         row.refund_status = Status.PROCESSING
         row.save(update_fields=["refund_reference", "refund_status", "updated_at"])
     return Claim(row.pk, payment.pk, row.refund_reference, payment.webpay_token,
-                 payment.buy_order, payment.session_id, row.refund_amount_clp), row.refund_status
+                 payment.buy_order, payment.session_id, row.refund_amount_clp,
+                 payment.payment_environment,
+                 payment.payment_merchant_fingerprint, payment.timestamp), row.refund_status
 
 
 @transaction.atomic(durable=True)
@@ -151,6 +189,12 @@ def _finish(claim, *, terminal=None, reconciler_id=None):
     if (payment.webpay_token != claim.token or payment.buy_order != claim.order
         or payment.session_id != claim.session or payment.amount != claim.amount
         or row.refund_amount_clp != claim.amount
+        or payment.payment_environment != claim.payment_environment
+        or payment.payment_merchant_fingerprint != claim.payment_merchant_fingerprint
+        or payment.timestamp != claim.timestamp
+        or not _mode_allowed(claim.payment_environment)
+        or not _within_window(payment)
+        or not allows_payment_operation(payment)
         or payment.archived_for_review
         or payment.status != WebpayTransaction.ESTADO_AUTORIZADO):
         terminal = None
@@ -168,20 +212,23 @@ def _finish(claim, *, terminal=None, reconciler_id=None):
     return row.refund_status
 
 
-def process_refund(*, resolution_id, actor_id, gateway):
+def process_refund(*, resolution_id, actor_id, gateway, expected_environment="TEST"):
     """One attempt only; gateway supplied by trusted server code, never the client."""
     _enabled()
-    claim, state = _claim(resolution_id, actor_id)
+    claim, state = _claim(resolution_id, actor_id, expected_environment=expected_environment)
     if claim is None:
         return state
     terminal = None
     try:
         # No network call while holding a database transaction.
+        _require_origin(claim, expected_environment)
         before = gateway.status(claim.token)
         if _authorized(before, claim):
+            _require_origin(claim, expected_environment)
             response = gateway.refund(claim.token, claim.amount)
             accepted = _accepted(response, claim)
             if accepted:
+                _require_origin(claim, expected_environment)
                 after = gateway.status(claim.token)
                 if _terminal(after, claim) == accepted:
                     terminal = accepted
@@ -192,13 +239,14 @@ def process_refund(*, resolution_id, actor_id, gateway):
     return _finish(claim, terminal=terminal)
 
 
-def reconcile_refund(*, resolution_id, actor_id, gateway):
+def reconcile_refund(*, resolution_id, actor_id, gateway, expected_environment="TEST"):
     """Read-only provider operation. Never invokes refund."""
     _enabled()
-    claim, state = _claim(resolution_id, actor_id, reconcile=True)
+    claim, state = _claim(resolution_id, actor_id, reconcile=True, expected_environment=expected_environment)
     if claim is None:
         return state
     try:
+        _require_origin(claim, expected_environment)
         terminal = _terminal(gateway.status(claim.token), claim)
     except Exception:
         terminal = None

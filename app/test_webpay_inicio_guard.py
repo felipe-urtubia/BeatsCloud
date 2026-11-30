@@ -92,3 +92,53 @@ class WebpayInicioGuardTests(TestCase):
             "iva": 190,
         }])
         self.assertNotEqual(orden.pk, nueva.pk)
+
+    def test_checkout_records_test_origin(self):
+        from unittest.mock import patch
+        from transbank.common.integration_type import IntegrationType
+        from .webpay_payment_origin import current_payment_origin
+
+        with self.settings(
+            TRANSBANK_INTEGRATION_TYPE=IntegrationType.TEST,
+            TRANSBANK_COMMERCE_CODE="merchant-test-example",
+            TRANSBANK_API_KEY="fake-test-key",
+        ):
+            with patch(
+                "app.webpay_reconciliation.reconcile_stale_pending_for_user"
+            ):
+                payment = self.iniciar()
+                payment.refresh_from_db()
+
+                self.assertEqual(
+                    (
+                        payment.payment_environment,
+                        payment.payment_merchant_fingerprint,
+                    ),
+                    current_payment_origin(),
+                )
+                self.assertEqual(payment.payment_environment, "TEST")
+
+    def test_checkout_records_live_origin_without_provider_call(self):
+        from unittest.mock import patch
+        from transbank.common.integration_type import IntegrationType
+        from .webpay_payment_origin import current_payment_origin
+
+        with self.settings(
+            TRANSBANK_INTEGRATION_TYPE=IntegrationType.LIVE,
+            TRANSBANK_COMMERCE_CODE="merchant-live-example",
+            TRANSBANK_API_KEY="fake-live-key",
+        ):
+            with patch(
+                "app.webpay_reconciliation.reconcile_stale_pending_for_user"
+            ):
+                payment = self.iniciar()
+                payment.refresh_from_db()
+
+                self.assertEqual(
+                    (
+                        payment.payment_environment,
+                        payment.payment_merchant_fingerprint,
+                    ),
+                    current_payment_origin(),
+                )
+                self.assertEqual(payment.payment_environment, "LIVE")

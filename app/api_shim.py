@@ -1025,6 +1025,9 @@ def pago_init_api(request):
         return _err(str(error), 409)
     return_url = request.build_absolute_uri(f"{reverse(return_view)}?spa=1")
     try:
+        from .webpay_payment_origin import require_payment_operation
+
+        require_payment_operation(wt, allow_legacy_test=True)
         response = _webpay_tx().create(wt.buy_order, wt.session_id, amount, return_url)
         token = response["token"]
         if not isinstance(token, str) or not 1 <= len(token) <= 255:

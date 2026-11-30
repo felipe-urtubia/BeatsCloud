@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<h2>Webpay LIVE - operacion comercial real</h2>
+<p>Resolucion economica #{{ resolution_id }}. Importe: {{ amount_clp }} CLP.</p>
+{% if is_refund %}<p>Esta solicitud puede devolver dinero real al medio de pago original. No depende del cobro de la multa.</p>{% else %}<p>Solo se consultara el estado del proveedor. No se repetira la devolucion.</p>{% endif %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="{{ action_checkbox_name }}" value="{{ resolution_id }}">
+<input type="hidden" name="action" value="{{ action_name }}">
+<input type="hidden" name="select_across" value="0">
+<input type="hidden" name="live_confirmation_token" value="{{ confirmation_token }}">
+<p><label><input type="checkbox" name="confirm_refund_operation" value="yes" required> Confirmo esta operacion LIVE y su importe.</label></p>
+<input type="submit" value="Confirmar operacion LIVE">
+</form>
+{% endblock %}

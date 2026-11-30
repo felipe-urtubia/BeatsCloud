@@ -38,6 +38,20 @@ def _load_local_env(path):
 
 _load_local_env(BASE_DIR / '.env')
 
+# DDPB-60: commercial policy, disabled by default.
+from beatcloud.commercial_config import load_penalty_policy, load_commercial_flag
+
+SUBSCRIPTION_PENALTY_POLICY = load_penalty_policy(os.environ)
+SUBSCRIPTION_REFUND_PROCESSING_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_REFUND_PROCESSING_ENABLED")
+SUBSCRIPTION_REFUND_SDK_TEST_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_REFUND_SDK_TEST_ENABLED")
+SUBSCRIPTION_REFUND_SDK_LIVE_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_REFUND_SDK_LIVE_ENABLED")
+SUBSCRIPTION_REFUND_LIVE_APPROVED = load_commercial_flag(os.environ, "SUBSCRIPTION_REFUND_LIVE_APPROVED")
+SUBSCRIPTION_FINE_PROCESSING_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_FINE_PROCESSING_ENABLED")
+SUBSCRIPTION_FINE_SDK_TEST_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_FINE_SDK_TEST_ENABLED")
+SUBSCRIPTION_FINE_SDK_LIVE_ENABLED = load_commercial_flag(os.environ, "SUBSCRIPTION_FINE_SDK_LIVE_ENABLED")
+SUBSCRIPTION_FINE_LIVE_APPROVED = load_commercial_flag(os.environ, "SUBSCRIPTION_FINE_LIVE_APPROVED")
+
+
 
 
 # Quick-start development settings - unsuitable for production

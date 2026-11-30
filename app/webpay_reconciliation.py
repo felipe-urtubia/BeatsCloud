@@ -17,6 +17,7 @@ from transbank.common.options import WebpayOptions
 from transbank.webpay.webpay_plus.transaction import Transaction
 
 from .models import WebpayTransaction
+from .webpay_payment_origin import allows_payment_operation
 
 
 logger = logging.getLogger(__name__)
@@ -363,6 +364,12 @@ def reconcile_webpay_return(
             reason="La transacción superó la ventana de consulta de siete días.",
         )
 
+    if not allows_payment_operation(order, allow_legacy_test=True):
+        return _result(
+            order, token, outcome=OUTCOME_REVIEW,
+            reason="Origen del pago incompatible. Requiere revision.",
+        )
+
     try:
         tx = _new_transaction(transaction_class, options_class)
 
@@ -437,6 +444,12 @@ def reconcile_pending_order(order_id, *, user_id=None):
         return _result(
             order, token, outcome=OUTCOME_REVIEW,
             reason="La transacción superó la ventana de consulta.",
+        )
+
+    if not allows_payment_operation(order, allow_legacy_test=True):
+        return _result(
+            order, token, outcome=OUTCOME_REVIEW,
+            reason="Origen del pago incompatible. Requiere revision.",
         )
 
     try:
