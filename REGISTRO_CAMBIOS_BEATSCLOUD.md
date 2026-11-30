@@ -6367,3 +6367,68 @@ dentro del alcance de estas siete mejoras.
 - No se ha definido plazo de descargos, procedimiento de notificacion o apelacion; la revision administrativa no acredita por si sola dichos procedimientos.
 - El diseno usa devolucion integral y conciliacion conservadora; estas decisiones tecnicas no sustituyen la aprobacion de las condiciones comerciales.
 - Falta integrar en main, aplicar migraciones mediante despliegue autorizado y realizar smoke tests de produccion. El cierre de desarrollo no equivale a habilitacion comercial.
+
+
+---
+
+## DDPB-60 - Cierre tecnico y validacion de produccion
+
+Fecha: 2026-11-30.
+
+### Integracion
+
+- Rama: feat/responsabilidad-productor.
+- Commit de implementacion: 6c6f1b94c638957d36683643e6821e2bbdf41db7.
+- Integracion fast-forward en main.
+- 54 archivos integrados.
+- 3686 inserciones y 32 eliminaciones.
+- Repositorio local y remoto sincronizados.
+
+### Validacion integral
+
+- Django y PostgreSQL: 1071/1071.
+- Node: 99/99.
+- Navegador, contrataciones y responsabilidad: 20/20.
+- Cambio de cuentas: 4/4.
+- Portadas de pistas: 3/3.
+- Retorno Webpay: 8/8.
+- Reportes de incumplimiento: 8/8.
+- Integracion DDPB-62: 1/1.
+- Total de pruebas locales: 1214/1214.
+- Compilacion TypeScript y Vite aprobada.
+
+### Produccion
+
+- Render: Live, commit 6c6f1b9.
+- Vercel: Ready, Production Current, commit 6c6f1b9.
+- Migracion 0039: aplicada correctamente.
+- Migracion 0040: aplicada correctamente.
+- Migracion 0041: aplicada correctamente.
+- Migracion 0042: aplicada correctamente.
+- Smoke test: 17/17 comprobaciones aprobadas.
+- Endpoints privados protegidos mediante autenticacion.
+- Validacion funcional manual confirmada por el usuario.
+- Total de pruebas y comprobaciones automatizadas: 1231.
+- Sin operaciones economicas reales.
+
+### Estado funcional
+
+- Reportes y descargos privados.
+- Resolucion administrativa de incumplimientos.
+- Registro de obligaciones economicas.
+- Aceptacion contractual del productor y del artista.
+- Seguimiento privado de multas y devoluciones.
+- Prevencion de operaciones duplicadas.
+- Revocacion de beneficios ante devolucion confirmada.
+- Servicio de devoluciones validado con proveedor simulado.
+
+### Pendientes comerciales
+
+- Definir y aprobar las condiciones comerciales definitivas.
+- Definir importe y mecanismo autorizado de cobro de multas.
+- Validar devoluciones comerciales con Webpay.
+- Mantener deshabilitadas las operaciones LIVE hasta su aprobacion.
+- No considerar una multa registrada como efectivamente cobrada.
+
+Estado: implementacion tecnica integrada, desplegada y validada.
+Habilitacion economica comercial pendiente.
