@@ -6432,3 +6432,87 @@ Fecha: 2026-11-30.
 
 Estado: implementacion tecnica integrada, desplegada y validada.
 Habilitacion economica comercial pendiente.
+
+## 2026-11-30 - DDPB-60: operaciones comerciales seguras
+
+### Implementacion
+
+- Auditoria tecnica y comercial.
+- Rama feat/ddpb60-operaciones-comerciales.
+- Separacion estricta de Webpay TEST y LIVE.
+- Identificacion persistente del entorno y comercio.
+- Proteccion del origen historico de las transacciones.
+- Politicas comerciales versionadas e inmutables.
+- Aceptacion contractual explicita.
+- Modelo independiente de pagos de penalizaciones.
+- Inicio, confirmacion y recuperacion de multas.
+- Prevencion de operaciones duplicadas.
+- Devoluciones TEST y LIVE mediante servicios separados.
+- Confirmacion administrativa explicita para devoluciones.
+- Conciliacion y comprobantes internos verificables.
+- API privadas con autenticacion y aislamiento de cuentas.
+- Interfaz React para penalizaciones y comprobantes.
+- Validacion del importe y entorno aceptados.
+- Proteccion del historial financiero en PostgreSQL.
+- Pruebas de concurrencia con conexiones independientes.
+- Operaciones comerciales deshabilitadas por defecto.
+
+### Migraciones
+
+- 0043: origen de pagos Webpay.
+- 0044: restricciones de origen.
+- 0045: inmutabilidad del origen.
+- 0046: registro global de versiones comerciales.
+- 0047: pagos independientes de penalizaciones.
+- 0048: inmutabilidad de intentos de pago.
+- 0049: proteccion del historial comercial.
+
+Las siete migraciones fueron aplicadas correctamente
+en PostgreSQL de produccion, segun los logs de Render.
+
+### Evidencia de pruebas
+
+| Validacion | Aprobadas | Fallidas |
+| --- | ---: | ---: |
+| Django | 1278 | 0 |
+| JavaScript | 117 | 0 |
+| Navegador | 48 | 0 |
+| Comprobaciones HTTP de produccion | 21 | 0 |
+| Total | 1464 | 0 |
+
+- Suite Django ejecutada en PostgreSQL temporal.
+- Proveedores externos simulados durante las pruebas.
+- Compilacion TypeScript y Vite aprobada.
+- Diez rutas privadas verificadas en backend y frontend.
+- Respuestas HTTP 401 correctas sin autenticacion.
+- Frontend principal disponible con HTTP 200.
+- Sin cobros ni devoluciones reales durante las pruebas.
+
+### Integracion y despliegue
+
+- Commit base: 85c307374c3c9afbf1f4e10fbdbd1f05860d768d.
+- Commit de implementacion: 24fd1515c6776d2a0d65aeebddd50eb0f42be71e.
+- 65 archivos modificados.
+- 4667 inserciones y 31 eliminaciones.
+- Integracion fast-forward en main.
+- Publicacion en GitHub completada.
+- Render: Deploy succeeded / Live.
+- Vercel: Ready / Production.
+- Backend: https://beatscloud.onrender.com
+- Frontend: https://beats-cloud.vercel.app
+- Migraciones 0043 a 0049 confirmadas en produccion.
+
+### Pendiente comercial
+
+- Autorizacion de Transbank para el uso comercial previsto.
+- Definicion y aprobacion de la politica comercial definitiva.
+- Credenciales y configuracion Webpay LIVE autorizadas.
+- Validacion controlada del cobro efectivo de penalizaciones.
+- Validacion controlada de devoluciones reales.
+- Conciliacion de operaciones reales y evidencia financiera.
+- Procedimiento para operaciones fuera de los plazos
+  admitidos por el proveedor.
+
+Estado: implementacion tecnica desplegada y validada
+mediante simulaciones y comprobaciones de produccion.
+Activacion y validacion comercial real pendientes.
