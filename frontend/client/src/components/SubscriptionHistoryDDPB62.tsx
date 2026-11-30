@@ -2,9 +2,9 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { DjangoApi } from '../api/django.service';
 import type { SubscriptionPayment, ReceivedSubscriptionContract } from '../api/subscriptionPayments';
 
-type Filter = 'all' | 'active' | 'expired';
+type Filter = 'all' | 'active' | 'expired' | 'refunded';
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
-const labels: Record<SubscriptionPayment['state'], string> = { active: 'Vigente', expired: 'Vencida', pending: 'Pendiente', cancelled: 'Cancelada', review: 'Requiere revisión' };
+const labels: Record<SubscriptionPayment['state'], string> = { active: 'Vigente', expired: 'Vencida', refunded: 'Reembolsada', pending: 'Pendiente', cancelled: 'Cancelada', review: 'Requiere revisión' };
 const dateLabel = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('es-CL') : 'No disponible';
 const amountLabel = (value: number | null) => value === null ? 'No disponible' : clp.format(value) + ' CLP';
 const buttonClass = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 disabled:opacity-40';
@@ -12,6 +12,7 @@ const buttonClass = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zi
 function ContractDetails({ row }: { row: SubscriptionPayment }) {
   return <div className="space-y-2 text-sm text-zinc-300">
     <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</strong><span className="text-amber-300">{labels[row.state] ?? 'Requiere revisión'}</span></div>
+    {row.state === 'refunded' && <p className="text-sky-300">Devolución confirmada. Los beneficios de esta contratación ya no están vigentes.</p>}
     <p>Importe contratado: {amountLabel(row.amount_clp)}</p>
     <p>Referencia: {row.reference}</p>
     <p>Operación: {dateLabel(row.created_at)}</p>
@@ -60,7 +61,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
   const act = async (row: SubscriptionPayment, recover: boolean) => {
     const signal = controller.current?.signal;
     if (!signal || signal.aborted || inFlight.current || producer) return;
-    if (recover && !row.can_recover) return;
+    if (recover && (!row.can_recover || row.state === 'refunded')) return;
     inFlight.current = true; setBusy(true); setError(''); setNotice(''); setReceipt(null);
     try {
       if (recover) {
@@ -93,7 +94,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
         <form className="grid min-w-0 gap-3 rounded-2xl border border-zinc-800 bg-zinc-950/30 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-end" onSubmit={event => { event.preventDefault(); setPage(1); setSearch(searchInput.trim()); }}>
           <label className="min-w-0 space-y-2 text-xs font-medium text-zinc-400">
             <span>Vigencia</span>
-            <select value={filter} onChange={event => { setPage(1); setFilter(event.target.value as Filter); }} className="block w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"><option value="all">Todas</option><option value="active">Vigentes</option><option value="expired">Vencidas</option></select>
+            <select value={filter} onChange={event => { setPage(1); setFilter(event.target.value as Filter); }} className="block w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"><option value="all">Todas</option><option value="active">Vigentes</option><option value="expired">Vencidas</option><option value="refunded">Reembolsadas</option></select>
           </label>
           <label className="min-w-0 space-y-2 text-xs font-medium text-zinc-400">
             <span>Buscar contratación</span>
@@ -119,13 +120,14 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
                 <div className="min-w-0 flex-1 space-y-2">
                   <h4 className="break-words text-lg font-semibold text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</h4>
                   {'buyer_username' in row && <p className="break-words text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}</span>
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-sky-400/25 bg-sky-400/10 text-sky-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}</span>
                 </div>
                 <div className="min-w-0 sm:text-right">
                   <p className="text-xs text-zinc-400">Importe contratado</p>
                   <p className="break-words text-xl font-bold tabular-nums text-amber-300">{amountLabel(row.amount_clp)}</p>
                 </div>
               </div>
+              {row.state === 'refunded' && <p className="mt-3 text-sm text-sky-300">Devolución confirmada. Los beneficios de esta contratación ya no están vigentes.</p>}
               <dl className="grid min-w-0 grid-cols-1 gap-3 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div className="min-w-0"><dt className="text-xs text-zinc-500">Referencia</dt><dd className="mt-1 break-all text-zinc-200">{row.reference}</dd></div>
                 <div><dt className="text-xs text-zinc-500">Operación</dt><dd className="mt-1 text-zinc-200">{dateLabel(row.created_at)}</dd></div>
@@ -161,7 +163,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
     {!loading && !error && rows.length === 0 && <p className="text-zinc-400">No hay operaciones para mostrar.</p>}
     {rows.map(row => <article key={row.transaction_id} className="rounded-xl border border-zinc-800 p-4 space-y-3">
       <ContractDetails row={row}/>
-      <div className="flex flex-wrap gap-2">{row.period && row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(row, false)} className={buttonClass}>Ver comprobante</button>}{row.can_recover && <button type="button" disabled={busy} onClick={() => void act(row, true)} className={buttonClass}>Recuperar pago</button>}</div>
+      <div className="flex flex-wrap gap-2">{row.period && row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(row, false)} className={buttonClass}>Ver comprobante</button>}{row.can_recover && row.state !== 'refunded' && <button type="button" disabled={busy} onClick={() => void act(row, true)} className={buttonClass}>Recuperar pago</button>}</div>
     </article>)}
     {receipt && <section aria-label="Comprobante de contratación" className="rounded-xl border border-amber-500/40 p-4 space-y-3"><h4 className="font-bold text-white">Comprobante de contratación</h4><p className="text-xs text-zinc-400">Comprobante interno; no es una factura tributaria.</p><ContractDetails row={receipt}/><button type="button" onClick={() => setReceipt(null)} className={buttonClass}>Cerrar comprobante</button></section>}
     <div className="flex items-center justify-between"><button type="button" disabled={page <= 1 || loading || busy} onClick={() => setPage(value => value - 1)} className={buttonClass}>Anterior</button><span className="text-sm text-zinc-400">Página {page}</span><button type="button" disabled={!more || loading || busy || page >= 1000} onClick={() => setPage(value => value + 1)} className={buttonClass}>Siguiente</button></div>

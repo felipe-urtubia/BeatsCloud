@@ -20,7 +20,10 @@ let browser;
 for (const channel of ['msedge','chrome']) { try { browser=await chromium.launch({channel,headless:true}); break; } catch {} }
 if (!browser) throw new Error('Edge or Chrome required');
 let failures=0;
-async function scenario(name, active, wrongOwner, run) {
+async function scenario(name, active, wrongOwner, run, refundedMode = false, defenseMode = 'none', policyMode = 'disabled', obligationMode = 'empty', checkoutMode = 'none') {
+  let policyAccepted=false;
+  let defenseReport = {id:901,subscription_title:'Reporte privado de prueba',reason:'MISSING_BENEFITS',reason_label:'Beneficios no entregados',description:'Reporte original de prueba',status:defenseMode==='closed'?'RESOLVED':'IN_REVIEW',status_label:defenseMode==='closed'?'Resuelto':'En revisión',resolution:'',created_at:start,can_submit_defense:defenseMode!=='closed',defense:null};
+  const paymentRow = refundedMode ? {...delivered,state:'refunded',period:{...period,active:false},can_recover:false} : delivered;
   const ctx=await browser.newContext({serviceWorkers:'block',locale:'es-CL',viewport:{width:1440,height:1000}});
   const page=await ctx.newPage(); page.setDefaultTimeout(15000);
   const errors=[]; const mutations=[]; const requests=[]; let recovered=false;
@@ -32,17 +35,61 @@ async function scenario(name, active, wrongOwner, run) {
     if(p.startsWith('/api/')) {
       const owner=String(active.id); const header=req.headers()['x-subscription-owner'];
       const envelope={owner_id:wrongOwner?'999':owner,page:1,page_size:20,has_more:false};
+      if (checkoutMode !== 'none' && p === '/api/subscription-payments/quote/' && method === 'GET') {
+        if (header !== owner || url.searchParams.get('subscription_id') !== '71') return json({detail:'Wrong quote scope'},409);
+        return json({owner_id:owner,version:1,buyer_id:42,subscription_id:71,producer_id:73,producer_user_id:43,title:'Plan publicado DDPB62',description:'Servicios simulados',benefits:['Mezcla'],amount_clp:15000,currency:'CLP',duration_count:1,duration_unit:'meses',quote_token:'test-quote-only',expires_in:600,penalty_policy:{version:'checkout-test-v1',text:'Condiciones de responsabilidad exclusivamente simuladas.',fine_amount_clp:1000,currency:'CLP',refund_percent:100,digest:checkoutMode==='invalid'?'invalid':'b'.repeat(64),acceptance_id:1,producer_id:73,accepted_at:start}});
+      }
+      if (checkoutMode !== 'none' && p === '/api/pago/' && method === 'POST') {
+        mutations.push({path:p,body:req.postDataJSON(),csrf:req.headers()['x-csrftoken'],owner:header});
+        return json({detail:'Inicio simulado bloqueado deliberadamente'},409);
+      }
       if(p.startsWith('/api/subscription-payments/') || p==='/api/subscription-contracts/received/') {
         requests.push({path:p,method,query:Object.fromEntries(url.searchParams),owner:header});
         if(header!==owner) return json({detail:'Wrong owner'},409);
-        if(p.endsWith('/history/') && method==='GET') return json({...envelope,payments:[delivered,recovered?{...pending,state:'active',fulfilled_at:start,period,can_recover:false}:pending]});
-        if(p.endsWith('/receipt/') && method==='GET' && url.searchParams.get('transaction_id')==='501') return json({owner_id:owner,receipt_type:'subscription_contract',tax_invoice:false,receipt:delivered});
+        if(p.endsWith('/history/') && method==='GET') return json({...envelope,payments:[paymentRow,recovered?{...pending,state:'active',fulfilled_at:start,period,can_recover:false}:pending]});
+        if(p.endsWith('/receipt/') && method==='GET' && url.searchParams.get('transaction_id')==='501') return json({owner_id:owner,receipt_type:'subscription_contract',tax_invoice:false,receipt:paymentRow});
         if(p.endsWith('/recover/') && method==='POST') {
           mutations.push({path:p,body:req.postDataJSON(),csrf:req.headers()['x-csrftoken']});
           if(req.postDataJSON().transaction_id!==502 || req.headers()['x-csrftoken']!=='ddpb62-test-csrf') return json({detail:'Invalid recovery'},400);
           recovered=true; return json({owner_id:owner,code:'fulfilled',transaction_id:502,subscription_id:71,fulfilled_at:start});
         }
-        if(p.endsWith('/received/') && method==='GET') return json({...envelope,contracts:url.searchParams.get('status')==='expired'?[]:[{...delivered,buyer_id:'42',buyer_username:artist.username}]});
+        if(p.endsWith('/received/') && method==='GET') return json({...envelope,contracts:(['all',paymentRow.state].includes(url.searchParams.get('status') || 'all'))?[{...paymentRow,buyer_id:'42',buyer_username:artist.username}]:[]});
+      }
+      if(p==='/api/subscription-obligations/') {
+        if(method!=='GET' || req.headers()['x-report-owner']!==owner) return json({detail:'Blocked'},409);
+        const row={report_id:82,transaction_id:501,title:'Obligación de prueba',refund_amount_clp:15000,refund_status:'PENDING',refund_confirmed_at:null};
+        const obligations=obligationMode==='empty'?[]:[active.id===43?{...row,fine_amount_clp:1000,fine_status:'PENDING',fine_confirmed_at:null}:row];
+        return json({owner_id:obligationMode==='wrong'?'999':owner,role:active.id===43?'producer':'artist',page:Number(url.searchParams.get('page')),has_more:false,obligations});
+      }
+      if(p==='/api/subscription-penalty-policy/') {
+        if(req.headers()['x-report-owner']!==owner || active.id!==43) return json({detail:'Wrong owner'},409);
+        const policy={version:'test-v1',text:'Condiciones comerciales simuladas para pruebas.',fine_amount_clp:1000,currency:'CLP',refund_percent:100,digest:'a'.repeat(64)};
+        const enabled=policyMode!=='disabled';
+        const envelope={owner_id:policyMode==='wrong'?'999':owner,enabled,policy:enabled?policy:null,accepted:policyAccepted,version_conflict:policyMode==='conflict',accepted_at:policyAccepted?start:null};
+        if(method==='GET') return json(envelope);
+        if(method==='POST') {
+          mutations.push({path:p,body:req.postDataJSON(),csrf:req.headers()['x-csrftoken']});
+          assert.equal(req.headers()['x-csrftoken'],'ddpb62-test-csrf');
+          assert.deepEqual(req.postDataJSON(),{version:'test-v1',digest:'a'.repeat(64),accept:true});
+          if(policyMode==='stale') return json({detail:'Las condiciones cambiaron.'},409);
+          if(!enabled || policyMode==='conflict' || policyMode==='wrong') return json({detail:'Blocked'},409);
+          policyAccepted=true; return json({...envelope,accepted:true,accepted_at:start},201);
+        }
+        return json({detail:'Method denied'},405);
+      }
+      if(p==='/api/subscription-defenses/') {
+        const expected=String(active.id);
+        if(req.headers()['x-report-owner']!==expected || active.id!==43) return json({detail:'Wrong owner'},409);
+        if(method==='GET') return json({owner_id:defenseMode==='wrong'?'999':expected,reports:defenseMode==='none'?[]:[defenseReport]});
+        if(method==='POST') {
+          mutations.push({path:p,body:req.postDataJSON(),csrf:req.headers()['x-csrftoken']});
+          assert.equal(req.headers()['x-csrftoken'],'ddpb62-test-csrf');
+          assert.deepEqual(req.postDataJSON(),{report_id:901,description:'El servicio fue entregado conforme al acuerdo.'});
+          if(defenseMode==='failure') return json({detail:'No fue posible verificar el envío.'},409);
+          defenseReport={...defenseReport,can_submit_defense:false,defense:{description:req.postDataJSON().description,created_at:start}};
+          return json({owner_id:expected,report:defenseReport},201);
+        }
+        return json({detail:'Method denied'},405);
       }
       if(method!=='GET') { mutations.push({path:p,method}); return json({detail:'Blocked mutation'},405); }
       if(p==='/api/csrf/') return json({detail:'ddpb62-test-csrf'});
@@ -52,7 +99,7 @@ async function scenario(name, active, wrongOwner, run) {
       if(p==='/api/catalogo/') return json({page_size:6,tracks:[],total_resultados:0,pagina_actual:1,total_paginas:1,tracks_comprados:[],generos:[]});
       if(p==='/api/carrito/') return json({items:[],subtotal:0,iva:0,total:0});
       if(p==='/api/subscription-reports/') return json({owner_id:owner,reports:[]});
-      if(p==='/api/suscripciones/' && active.id===43) return json([{id_sus:71,detalle:'Plan publicado DDPB62',precio:15000,descripcion:'Plan de prueba',beneficios:['Mezcla'],activo:true,duracion_cantidad:1,duracion_unidad:'meses',user:producer}]);
+      if(p==='/api/suscripciones/' && (active.id===43 || checkoutMode!=='none')) return json([{id_sus:71,detalle:'Plan publicado DDPB62',precio:15000,descripcion:'Plan de prueba',beneficios:['Mezcla'],activo:true,duracion_cantidad:1,duracion_unidad:'meses',user:producer}]);
       if(['/api/suscripciones/','/api/mis-compras/','/api/mis-compras/confirmadas/','/api/mis-ventas/'].includes(p)) return json([]);
       return json({detail:'Unknown test endpoint'},404);
     }
@@ -113,6 +160,167 @@ try {
     await section.getByText('Artista: '+artist.username,{exact:true}).waitFor();
     assert.ok(requests.some(r=>r.query.status==='expired')); assert.ok(requests.some(r=>r.query.q==='Plan original')); assert.equal(mutations.length,0);
   });
+  await scenario('artist refunded contract and receipt',artist,false,async ({section,mutations})=>{
+    const card=section.locator('article').filter({hasText:'DDPB62-501'});
+    await card.getByText('Reembolsada',{exact:true}).waitFor();
+    await card.getByText(/Devolución confirmada/).waitFor();
+    assert.equal(await card.getByRole('button',{name:'Recuperar pago'}).count(),0);
+    await card.getByRole('button',{name:'Ver comprobante'}).click();
+    const receipt=section.getByRole('region',{name:'Comprobante de contratación',exact:true});
+    await receipt.getByText('Reembolsada',{exact:true}).waitFor();
+    await receipt.getByText(snapshot.detalle,{exact:true}).waitFor();
+    await receipt.getByText(/Devolución confirmada/).waitFor();
+    assert.equal(mutations.length,0);
+  },true);
+  await scenario('producer refunded filter',producer,false,async ({section,requests,mutations})=>{
+    await section.getByText('Reembolsada',{exact:true}).waitFor();
+    await section.getByRole('combobox').selectOption('active');
+    await section.getByText('No hay operaciones para mostrar.').waitFor();
+    await section.getByRole('combobox').selectOption('expired');
+    await section.getByText('No hay operaciones para mostrar.').waitFor();
+    await section.getByRole('combobox').selectOption('refunded');
+    await section.getByText('Reembolsada',{exact:true}).waitFor();
+    await section.getByText(/Devolución confirmada/).waitFor();
+    assert.ok(requests.some(r=>r.query.status==='refunded'));
+    assert.equal(mutations.length,0);
+  },true);
+  await scenario('producer submits defense once',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Reportes y descargos recibidos'});
+    await panel.getByRole('button',{name:'Presentar descargo'}).click();
+    const send=panel.getByRole('button',{name:'Enviar descargo'});
+    assert.equal(await send.isEnabled(),false);
+    await panel.getByRole('textbox',{name:'Descripción del descargo'}).fill('El servicio fue entregado conforme al acuerdo.');
+    assert.equal(await send.isEnabled(),false);
+    await panel.getByRole('checkbox').check();
+    const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/subscription-defenses/' && r.request().method()==='POST');
+    await send.click();
+    const response=await responsePromise;
+    assert.equal(response.status(),201);
+    assert.equal((await response.json()).owner_id,'43');
+    await panel.getByText('Descargo registrado correctamente.',{exact:true}).waitFor();
+    await panel.getByText('El servicio fue entregado conforme al acuerdo.',{exact:true}).waitFor();
+    assert.equal(await panel.getByRole('button',{name:'Presentar descargo'}).count(),0);
+    assert.equal(mutations.length,1);
+    await panel.getByRole('button',{name:'Actualizar reportes recibidos'}).click();
+    await panel.getByText('Descargo registrado',{exact:true}).waitFor();
+    assert.equal(mutations.length,1);
+  },false,'open');
+  await scenario('producer terminal report cannot submit',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Reportes y descargos recibidos'});
+    await panel.getByText('No es posible presentar un descargo en el estado actual.').waitFor();
+    assert.equal(await panel.getByRole('button',{name:'Presentar descargo'}).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'closed');
+  await scenario('producer rejects foreign defense response',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Reportes y descargos recibidos'});
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await panel.getByText('Reporte privado de prueba',{exact:true}).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'wrong');
+  await scenario('producer requires refresh after failed defense',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Reportes y descargos recibidos'});
+    await panel.getByRole('button',{name:'Presentar descargo'}).click();
+    await panel.getByRole('textbox',{name:'Descripción del descargo'}).fill('El servicio fue entregado conforme al acuerdo.');
+    await panel.getByRole('checkbox').check();
+    const send=panel.getByRole('button',{name:'Enviar descargo'});
+    const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/subscription-defenses/' && r.request().method()==='POST');
+    await send.click();
+    const response=await responsePromise;
+    assert.equal(response.status(),409);
+    assert.equal((await response.json()).detail,'No fue posible verificar el envío.');
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await send.isEnabled(),false); assert.equal(mutations.length,1);
+    assert.deepEqual(mutations[0],{path:'/api/subscription-defenses/',body:{report_id:901,description:'El servicio fue entregado conforme al acuerdo.'},csrf:'ddpb62-test-csrf'});
+    await panel.getByRole('button',{name:'Actualizar reportes recibidos'}).click();
+    await panel.getByRole('button',{name:'Presentar descargo'}).waitFor();
+    assert.equal(mutations.length,1);
+  },false,'failure');
+  await scenario('producer explicit policy acceptance',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
+    const accept=panel.getByRole('button',{name:'Aceptar condiciones',exact:true});
+    await accept.waitFor(); assert.equal(await accept.isEnabled(),false);
+    await panel.getByText('Condiciones comerciales simuladas para pruebas.',{exact:true}).waitFor();
+    await panel.getByRole('checkbox').check();
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/subscription-penalty-policy/' && r.request().method()==='POST');
+    await accept.click(); assert.equal((await response).status(),201);
+    await panel.getByText('Aceptación registrada correctamente.',{exact:true}).waitFor();
+    assert.equal(await accept.count(),0); assert.equal(mutations.length,1);
+    await panel.getByRole('button',{name:'Actualizar condiciones'}).click();
+    await panel.getByText(/Condiciones aceptadas:/).waitFor(); assert.equal(mutations.length,1);
+  },false,'none','enabled');
+  await scenario('disabled policy cannot be accepted',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
+    await panel.getByText('La política comercial no está habilitada.').waitFor();
+    assert.equal(await panel.getByRole('button',{name:'Aceptar condiciones',exact:true}).count(),0); assert.equal(mutations.length,0);
+  });
+  await scenario('stale policy requires fresh review',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
+    await panel.getByRole('checkbox').check();
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/subscription-penalty-policy/' && r.request().method()==='POST');
+    await panel.getByRole('button',{name:'Aceptar condiciones',exact:true}).click(); assert.equal((await response).status(),409);
+    await panel.getByRole('alert').waitFor(); assert.equal(await panel.getByRole('checkbox').count(),0);
+    await panel.getByRole('button',{name:'Actualizar condiciones'}).click(); await panel.getByRole('checkbox').waitFor();
+    assert.equal(await panel.getByRole('checkbox').isChecked(),false); assert.equal(mutations.length,1);
+  },false,'none','stale');
+  await scenario('foreign policy response rejected',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
+    await panel.getByRole('alert').waitFor(); assert.equal(await panel.getByRole('checkbox').count(),0); assert.equal(mutations.length,0);
+  },false,'none','wrong');
+  await scenario('policy version conflict cannot be accepted',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Condiciones de responsabilidad'});
+    await panel.getByText(/La versión tiene condiciones incompatibles/).waitFor(); assert.equal(await panel.getByRole('checkbox').count(),0); assert.equal(mutations.length,0);
+  },false,'none','conflict');
+  await scenario('artist sees own refund only',artist,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento económico de reportes'});
+    await panel.getByText(/Devolución pendiente:/).waitFor();
+    assert.equal(await panel.getByText(/Multa pendiente de cobro/).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'none','disabled','pending');
+  await scenario('producer sees pending fine and refund',producer,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento económico de reportes'});
+    await panel.getByText(/Multa pendiente de cobro:/).waitFor();
+    await panel.getByText(/Devolución pendiente:/).waitFor();
+    assert.equal(mutations.length,0);
+  },false,'none','disabled','pending');
+  await scenario('foreign financial response rejected',artist,false,async ({page,mutations})=>{
+    const panel=page.getByRole('region',{name:'Seguimiento económico de reportes'});
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await panel.getByText(/Obligación de prueba/).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'none','disabled','wrong');
+  await scenario('artist checkout displays policy and sends accepted digest',artist,false,async ({page,mutations})=>{
+    await page.goto(origin+'/?profile='+producer.username,{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:/MEMBRES.AS VIP/i}).click();
+    await page.getByRole('button',{name:'Contratar servicio',exact:true}).click();
+    const panel=page.getByRole('region',{name:'Confirmar contratación',exact:true});
+    const terms=panel.getByRole('region',{name:'Condiciones de responsabilidad',exact:true});
+    await terms.getByText('Condiciones de responsabilidad exclusivamente simuladas.',{exact:true}).waitFor();
+    await terms.getByText(/checkout-test-v1/).waitFor();
+    await terms.getByText(/100% del pago original/).waitFor();
+    const pay=panel.getByRole('button',{name:'Confirmar y pagar con Webpay',exact:true});
+    assert.equal(await pay.isDisabled(),true);
+    assert.equal(mutations.length,0);
+    await panel.getByRole('checkbox').check();
+    assert.equal(await pay.isEnabled(),true);
+    const response=page.waitForResponse(res=>new URL(res.url()).pathname==='/api/pago/' && res.request().method()==='POST');
+    await pay.click();
+    assert.equal((await response).status(),409);
+    await panel.getByRole('alert').waitFor();
+    assert.equal(mutations.length,1);
+    assert.deepEqual(mutations[0].body,{subscription_id:71,quote_token:'test-quote-only',policy_acceptance_digest:'b'.repeat(64)});
+    assert.equal(mutations[0].owner,'42');
+    assert.equal(mutations[0].csrf,'ddpb62-test-csrf');
+  },false,'none','disabled','empty','valid');
+  await scenario('artist checkout rejects malformed policy',artist,false,async ({page,mutations})=>{
+    await page.goto(origin+'/?profile='+producer.username,{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:/MEMBRES.AS VIP/i}).click();
+    await page.getByRole('button',{name:'Contratar servicio',exact:true}).click();
+    const panel=page.getByRole('region',{name:'Confirmar contratación',exact:true});
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await panel.getByRole('checkbox').count(),0);
+    assert.equal(await panel.getByRole('button',{name:'Confirmar y pagar con Webpay',exact:true}).count(),0);
+    assert.equal(mutations.length,0);
+  },false,'none','disabled','empty','invalid');
 } finally { await browser.close(); }
-console.log(`DDPB62 BROWSER: ${4-failures}/4 PASS`);
+console.log(`DDPB62 BROWSER: ${20-failures}/20 PASS`);
 if(failures) process.exitCode=1;

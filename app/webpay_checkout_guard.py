@@ -2,11 +2,12 @@ import secrets
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from .models import HistorialCompra, Suscripcion, Track, Usuario, WebpayTransaction
 from .subscription_membership import has_active_subscription
 from .subscription_plans import validate_plan_duration
-from .subscription_quotes import verify_quote
+from .subscription_quotes import verify_quote, validate_policy_consent
 from secrets import token_hex as _webpay_session_token_hex
 
 
@@ -16,9 +17,9 @@ class PaymentStartBlocked(Exception):
 
 def create_pending_webpay_order(
     *, user, amount, suscripcion=None, cart_snapshot=None,
-    quote_token=None,
+    quote_token=None, policy_acceptance_digest=None,
 ):
-    if suscripcion is None and quote_token is not None:
+    if suscripcion is None and (quote_token is not None or policy_acceptance_digest is not None):
         raise PaymentStartBlocked(
             "Una cotizacion de suscripcion no corresponde al carrito."
         )
@@ -132,11 +133,13 @@ def create_pending_webpay_order(
 
             # DDPB-62: verificar las condiciones contra el plan
             # recargado y bloqueado dentro de la transaccion.
-            verify_quote(
+            verified_terms = verify_quote(
                 quote_token,
                 user.pk,
                 suscripcion,
             )
+
+            validate_policy_consent(verified_terms, policy_acceptance_digest)
 
             if suscripcion.precio <= 0 or amount != suscripcion.precio:
                 raise PaymentStartBlocked(
@@ -218,6 +221,13 @@ def create_pending_webpay_order(
                     "descripcion": suscripcion.descripcion,
                     "beneficios": suscripcion.beneficios,
                     "precio": suscripcion.precio,
+                    **({"penalty_policy": verified_terms["penalty_policy"],
+                        "artist_policy_acceptance": {
+                            "buyer_id": user.pk,
+                            "digest": verified_terms["penalty_policy"]["digest"],
+                            "version": verified_terms["penalty_policy"]["version"],
+                            "accepted_at": timezone.now().isoformat(),
+                        }} if "penalty_policy" in verified_terms else {}),
                 }
                 if suscripcion else {}
             ),

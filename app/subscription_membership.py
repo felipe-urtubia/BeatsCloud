@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from .models import WebpayTransaction
+from .models import WebpayTransaction, SubscriptionBreachResolution
 from .subscription_plans import validate_plan_duration
 
 
@@ -48,6 +48,16 @@ def valid_subscription_payments(user_id, now=None):
     )
 
 
+def is_subscription_refunded(payment, now=None):
+    """Use confirmed refund evidence, not the historical payment status."""
+    now = now if now is not None else timezone.now()
+    return SubscriptionBreachResolution.objects.filter(
+        payment_id=payment.pk,
+        refund_status=SubscriptionBreachResolution.RefundStatus.CONFIRMED,
+        refund_confirmed_at__lte=now,
+    ).exists()
+
+
 def subscription_periods(user_id, now=None):
     now = now or timezone.now()
     periods = {}
@@ -71,7 +81,7 @@ def subscription_periods(user_id, now=None):
         periods[plan_id] = {
             "starts_at": payment.fulfilled_at,
             "expires_at": expires_at,
-            "active": now < expires_at,
+            "active": now < expires_at and not is_subscription_refunded(payment, now),
             "duration_count": payment.suscripcion_duracion_cantidad,
             "duration_unit": payment.suscripcion_duracion_unidad,
             "contract": payment.suscripcion_snapshot or None,
@@ -101,4 +111,5 @@ def has_active_subscription(user_id, plan_id, now=None):
         .first()
     )
 
-    return payment is not None and now < payment_expiry(payment)
+    return (payment is not None and now < payment_expiry(payment)
+            and not is_subscription_refunded(payment, now))

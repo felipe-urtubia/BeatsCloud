@@ -2452,7 +2452,7 @@ def realizar_pago(request, suscripcion_id):
 
     from .subscription_membership import has_active_subscription
     from .subscription_quotes import (
-        QuoteError, create_quote, verify_quote,
+        QuoteError, create_quote, verify_quote, validate_policy_consent,
     )
     from .webpay_checkout_guard import (
         PaymentStartBlocked, create_pending_webpay_order,
@@ -2537,6 +2537,7 @@ def realizar_pago(request, suscripcion_id):
         "csrfmiddlewaretoken",
         "quote_token",
         "accept_terms",
+        "policy_acceptance_digest",
     }:
         return error("Campos de contratacion invalidos.")
 
@@ -2553,6 +2554,10 @@ def realizar_pago(request, suscripcion_id):
         )
 
     token = tokens[0]
+    digests = request.POST.getlist("policy_acceptance_digest")
+    if len(digests) > 1:
+        return error("Confirmacion de politica invalida.")
+    digest = digests[0] if digests else None
 
     try:
         terms = verify_quote(
@@ -2561,11 +2566,13 @@ def realizar_pago(request, suscripcion_id):
             suscripcion,
         )
 
+        validate_policy_consent(terms, digest)
         order = create_pending_webpay_order(
             user=request.user,
             amount=terms["amount_clp"],
             suscripcion=suscripcion,
             quote_token=token,
+            **({"policy_acceptance_digest": digest} if digest is not None else {}),
         )
 
     except QuoteError as exc:

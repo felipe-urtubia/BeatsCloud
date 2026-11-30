@@ -34,6 +34,7 @@ class PaymentRequest:
 
     subscription_id: int | None = None
     quote_token: str | None = None
+    policy_acceptance_digest: str | None = None
 
     @property
     def is_subscription(self):
@@ -203,6 +204,7 @@ def parse_payment_request(request):
     allowed = {
         "subscription_id",
         "quote_token",
+        "policy_acceptance_digest",
     }
 
     if set(data) - allowed:
@@ -245,7 +247,13 @@ def parse_payment_request(request):
             "Formato de cotizacion invalido.",
         )
 
+    digest = data.get("policy_acceptance_digest")
+    if "policy_acceptance_digest" in data and (
+        type(digest) is not str or re.fullmatch(r"[a-f0-9]{64}", digest) is None
+    ):
+        raise PaymentRequestError("invalid_policy_acceptance", "Confirmacion de politica invalida.")
     return PaymentRequest(
         subscription_id=subscription_id,
         quote_token=token,
+        policy_acceptance_digest=digest,
     )

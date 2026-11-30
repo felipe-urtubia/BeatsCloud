@@ -863,7 +863,7 @@ def pago_init_api(request):
     from .subscription_payment_requests import (
         PaymentRequestError, parse_payment_request,
     )
-    from .subscription_quotes import QuoteError, verify_quote
+    from .subscription_quotes import QuoteError, verify_quote, validate_policy_consent
 
     def payment_error(error, status):
         return JsonResponse(
@@ -945,6 +945,7 @@ def pago_init_api(request):
                 request.user.pk,
                 suscripcion,
             )
+            validate_policy_consent(terms, payment_request.policy_acceptance_digest)
         except QuoteError as error:
             return quote_error(error)
 
@@ -1012,7 +1013,9 @@ def pago_init_api(request):
             suscripcion=suscripcion,
             cart_snapshot=cart_snapshot,
             **(
-                {"quote_token": payment_request.quote_token}
+                {"quote_token": payment_request.quote_token,
+                 **({"policy_acceptance_digest": payment_request.policy_acceptance_digest}
+                    if payment_request.policy_acceptance_digest is not None else {})}
                 if payment_request.is_subscription else {}
             ),
         )

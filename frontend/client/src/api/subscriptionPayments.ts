@@ -1,3 +1,15 @@
+export interface SubscriptionQuotePenaltyPolicy {
+  version: string;
+  text: string;
+  fine_amount_clp: number;
+  currency: 'CLP';
+  refund_percent: 100;
+  digest: string;
+  acceptance_id: number;
+  producer_id: number;
+  accepted_at: string;
+}
+
 export interface SubscriptionQuote {
   owner_id: string;
   version: number;
@@ -12,6 +24,7 @@ export interface SubscriptionQuote {
   currency: 'CLP';
   duration_count: number;
   duration_unit: 'meses' | 'anios';
+  penalty_policy?: SubscriptionQuotePenaltyPolicy;
   quote_token: string;
   expires_in: number;
 }
@@ -34,6 +47,7 @@ export interface SubscriptionContractPeriod {
 export type SubscriptionPaymentState =
   | 'active'
   | 'expired'
+  | 'refunded'
   | 'pending'
   | 'cancelled'
   | 'review';
@@ -131,5 +145,21 @@ export function assertSubscriptionQuote(
     throw new Error('La cotizacion recibida no es valida.');
   }
 
+  if (Object.prototype.hasOwnProperty.call(quote, 'penalty_policy')) {
+    const policy = quote.penalty_policy;
+    if (!policy || typeof policy !== 'object' ||
+        typeof policy.version !== 'string' || !/^[A-Za-z0-9_.-]{1,80}$/.test(policy.version) ||
+        typeof policy.text !== 'string' || policy.text.trim().length < 20 ||
+        policy.text.length > 10000 || policy.text.includes('\0') ||
+        !Number.isSafeInteger(policy.fine_amount_clp) || policy.fine_amount_clp < 1 ||
+        policy.fine_amount_clp > 99999999 || policy.currency !== 'CLP' ||
+        policy.refund_percent !== 100 || typeof policy.digest !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(policy.digest) ||
+        !Number.isSafeInteger(policy.acceptance_id) || policy.acceptance_id < 1 ||
+        policy.producer_id !== quote.producer_id || typeof policy.accepted_at !== 'string' ||
+        !Number.isFinite(Date.parse(policy.accepted_at))) {
+      throw new Error('Las condiciones de responsabilidad no son válidas.');
+    }
+  }
   return quote;
 }

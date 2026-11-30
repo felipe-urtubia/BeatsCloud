@@ -1,0 +1,11 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Reporte #{{ report_id }}. Se registraran obligaciones pendientes segun el contrato original. No se ejecutaran cobros ni devoluciones.</p>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="{{ action_checkbox_name }}" value="{{ report_id }}">
+<input type="hidden" name="action" value="register_obligations">
+<input type="hidden" name="confirm_obligations" value="yes">
+<input type="hidden" name="select_across" value="0">
+<input type="submit" value="Confirmar registro pendiente">
+</form>
+{% endblock %}

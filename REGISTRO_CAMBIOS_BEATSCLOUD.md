@@ -6283,3 +6283,87 @@ y validacion de produccion completados.
 
 No quedan incidencias identificadas pendientes
 dentro del alcance de estas siete mejoras.
+
+## 2026-11-30 - Responsabilidad del productor, multas y devoluciones
+
+### Objetivo y alcance
+
+- Historia de responsabilidad del productor por los beneficios de una suscripcion contratada. No se asigna un identificador Jira no confirmado.
+- Rama: `feat/responsabilidad-productor`. Base: `534d0abb06ad6bdf0621c7bcbadf9878594b5002`.
+- Flujo: reporte del artista, revision administrativa, descargo del productor, decision expresa de incumplimiento, registro de obligaciones y seguimiento privado.
+- El incumplimiento no genera un cobro automatico. Una resolucion ordinaria de un reporte no equivale a una decision de incumplimiento sancionable.
+
+### Implementacion por bloques
+
+| Bloque | Resultado |
+| --- | --- |
+| 1 | Auditoria del estado inicial, PostgreSQL, SDK Webpay y creacion de rama. |
+| 2-3 | Modelo SubscriptionBreachResolution, migracion 0039, restricciones e integridad; 73 pruebas aprobadas. |
+| 4 | Descargos privados de productor, migracion 0040; 86 pruebas aprobadas tras ajustar la expectativa de cuenta cerrada a HTTP 401. |
+| 5 | Decision administrativa explicita, migracion 0041; 96 pruebas aprobadas. |
+| 6A | Aceptacion expresa y versionada del productor, migracion 0042; 108 pruebas aprobadas. |
+| 6B | Politica incorporada a la cotizacion firmada y al contrato historico; 179 pruebas aprobadas. |
+| 6C | Registro de multa y devolucion pendientes, sin ejecutar movimientos; 192 pruebas aprobadas. |
+| 6D | Servicio de devolucion y conciliacion, validaciones de identidad, importe y estado; 207 pruebas aprobadas. |
+| 6E | Revocacion de acceso tras devolucion confirmada, historial conservado; 261 pruebas aprobadas tras aislar consultas de base en pruebas unitarias de fechas. |
+| 6F | Adaptador SDK restringido a TEST, con LIVE bloqueado; 271 pruebas aprobadas. |
+| 6G | Administracion economica de solo lectura y operaciones individuales con confirmacion; 281 pruebas aprobadas. |
+| 7A | Estado reembolsada, comprobantes y filtro del productor; 97 Node y 6 navegador aprobadas. |
+| 7B | Interfaz de descargos y proteccion de identidad; 97 Node y 10 navegador aprobadas tras corregir orden de rutas del simulador (HTTP 201/409). |
+| 7C | Interfaz de aceptacion comercial del productor; 97 Node y 15 navegador aprobadas. |
+| 7D | Seguimiento economico privado paginado; 289 Django, 97 Node y 18 navegador aprobadas. |
+| 7E | Condiciones visibles en checkout React y Django; 292 Django, 99 Node y 18 navegador aprobadas. |
+| 7F | Aceptacion del artista vinculada al digest de la politica y evidencia historica en el pedido; 298 Django, 99 Node y 18 navegador aprobadas. |
+| 8A | Checkout con politica valida y rechazo de politica incorrecta; 20 navegador aprobadas. |
+| 8B | Suite integral del proyecto, integracion simulada y verificacion de integridad: 1214/1214 aprobadas. |
+
+### Migraciones y APIs
+
+- `0039_subscription_breach_resolution`: obligacion economica unica por reporte y pago; importes positivos y estados de confirmacion protegidos.
+- `0040_subscription_report_defense`: descargo unico e inmutable por reporte en revision.
+- `0041_subscription_breach_decision`: decision administrativa explicita y justificacion de revision del descargo.
+- `0042_subscription_penalty_policy_acceptance`: aceptacion del productor con version, texto, digest, importe y fecha.
+- `/api/subscription-defenses/`: lectura y envio de descargos de productor, con identidad y CSRF.
+- `/api/subscription-penalty-policy/`: consulta y aceptacion de condiciones del productor; rechazo de versiones o digest incompatibles.
+- `app/subscription_obligations_api.py`: seguimiento economico privado de solo lectura, con separacion por rol y paginacion.
+- Cotizaciones y checkout: evidencia de politica aceptada por el productor y aceptacion explicita del artista; comprobacion de cotizacion firmada bajo bloqueo. No se agregan condiciones a compras anteriores.
+- Historial y comprobantes: estado `refunded` tras confirmacion; conservacion de las condiciones originales y fechas de contratacion. No se reactiva una contratacion anterior al reembolsar la ultima.
+
+### Seguridad y reglas economicas
+
+- Revision por superusuario activo y sin conflicto de interes; no creacion arbitraria de sanciones desde el administrador.
+- Multa derivada exclusivamente de la politica aceptada y verificable; importe de devolucion igual al pago original en el diseno implementado.
+- Unica obligacion por transaccion; bloqueo transaccional y verificacion de identidad, monto y condiciones historicas.
+- Procesamiento de devoluciones desactivado por defecto; adaptador restringido a TEST; LIVE bloqueado. No se reenvia una devolucion incierta: conciliacion de solo consulta.
+- Los estados pendientes, en procesamiento o en revision no se presentan como dinero devuelto. Una devolucion confirmada retira la vigencia, manteniendo el historial.
+- Sin tokens Webpay ni referencias internas de procesamiento en el seguimiento privado de usuarios.
+- Proteccion contra cambios de cuenta, solicitudes repetidas, CSRF y acceso a registros ajenos.
+
+### Evidencia integral (bloque 8B)
+
+| Suite | Aprobadas |
+| --- | ---: |
+| Django/PostgreSQL temporal | 1071/1071 |
+| Node | 99/99 |
+| Cambio de cuentas | 4/4 |
+| Contrataciones y responsabilidad | 20/20 |
+| Portadas por categoria | 3/3 |
+| Retorno Webpay | 8/8 |
+| Reportes | 8/8 |
+| Integracion DDPB-62 con proveedor simulado | 1/1 |
+| Total | 1214/1214 |
+
+- Backend: 821.804 segundos; integracion: 19.342 segundos; compilacion Vite: 5.91 segundos, 1956 modulos.
+- `manage.py check`: sin incidencias. `makemigrations --check --dry-run`: sin cambios detectados.
+- Bases PostgreSQL temporales eliminadas. Metodos economicos del proveedor bloqueados o simulados; sin pagos, multas ni devoluciones reales.
+- Integridad de archivos conservada por el ejecutor de pruebas. Advertencia LF/CRLF de Git y ausencia de staticfiles en pruebas no impidieron la aprobacion.
+- No se modifico la base habitual ni se realizo despliegue durante la validacion.
+
+### Pendientes y limites de habilitacion
+
+- No hay politica comercial definitiva habilitada: falta aprobar su texto, importe de multa, condiciones de devolucion y procedimiento de cobro. Los importes de pruebas son ficticios.
+- El cobro efectivo de multas no esta implementado; su registro y seguimiento no acreditan recaudacion.
+- Las devoluciones LIVE estan bloqueadas. Falta validacion con Transbank en ambiente de integracion real, evidencia suficiente del proveedor y aprobacion comercial antes de habilitar operaciones reales.
+- No se ha definido plazo de descargos, procedimiento de notificacion o apelacion; la revision administrativa no acredita por si sola dichos procedimientos.
+- El diseno usa devolucion integral y conciliacion conservadora; estas decisiones tecnicas no sustituyen la aprobacion de las condiciones comerciales.
+- Falta integrar en main, aplicar migraciones mediante despliegue autorizado y realizar smoke tests de produccion. El cierre de desarrollo no equivale a habilitacion comercial.

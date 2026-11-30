@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -21,6 +22,15 @@ class SubscriptionPaymentRecordsTests(SimpleTestCase):
     databases = set()
 
     def setUp(self):
+
+        # These date/snapshot unit tests have no persisted payment.
+        # Real refund queries remain covered by RefundedMembershipTests.
+        refund_lookup = patch(
+            "app.subscription_payment_records.is_subscription_refunded",
+            return_value=False,
+        )
+        self.refund_lookup = refund_lookup.start()
+        self.addCleanup(refund_lookup.stop)
 
         self.start = datetime(
             2026, 1, 31, 12, tzinfo=UTC
@@ -413,3 +423,18 @@ class SubscriptionPaymentRecordsTests(SimpleTestCase):
 
         self.assertIsNotNone(period)
         self.assertTrue(period["active"])
+
+    def test_confirmed_refund_preserves_dates_but_revokes_access(self):
+
+        self.refund_lookup.return_value = True
+        period = contract_period(self.payment, self.now)
+
+        self.refund_lookup.assert_called_once_with(self.payment, self.now)
+        self.assertIsNotNone(period)
+        self.assertTrue(period["refunded"])
+        self.assertFalse(period["active"])
+        self.assertEqual(period["starts_at"], self.start)
+        self.assertEqual(
+            period["expires_at"],
+            datetime(2026, 2, 28, 12, tzinfo=UTC),
+        )

@@ -5,6 +5,7 @@ import json
 from django.core import signing
 
 from .subscription_plans import validate_subscription_plan
+from .subscription_penalty_policy import accepted_policy_for_contract
 
 
 QUOTE_SALT = "beatscloud.subscription-payment.quote.v1"
@@ -96,7 +97,13 @@ def build_quote_terms(buyer_id, plan):
             "Las condiciones del plan no son validas.",
         ) from None
 
+    try:
+        policy = accepted_policy_for_contract(producer_id)
+    except ValueError as error:
+        raise QuoteError("penalty_policy_unavailable", str(error)) from None
+
     return {
+        **({"penalty_policy": policy} if policy is not None else {}),
         "version": QUOTE_VERSION,
         "buyer_id": buyer_id,
         "subscription_id": plan.pk,
@@ -110,6 +117,17 @@ def build_quote_terms(buyer_id, plan):
         "duration_count": plan.duracion_cantidad,
         "duration_unit": plan.duracion_unidad,
     }
+
+
+def validate_policy_consent(terms, digest):
+    """Require explicit acknowledgement of the signed policy, if present."""
+    policy = terms.get("penalty_policy")
+    if policy is None:
+        if digest is not None:
+            raise QuoteError("invalid_quote", "La cotizacion no contiene esa politica.")
+        return
+    if type(digest) is not str or digest != policy["digest"]:
+        raise QuoteError("invalid_quote", "Debes confirmar la politica de responsabilidad vigente.")
 
 
 def create_quote(buyer_id, plan):

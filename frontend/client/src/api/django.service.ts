@@ -1,3 +1,6 @@
+import { validatePenaltyPolicy, type PenaltyPolicyResponse } from './subscriptionPenaltyPolicy';
+import { validateObligations, type ObligationsResponse } from './subscriptionObligations';
+import { validateDefenseReport, type ProducerDefenseList, type ProducerDefenseCreated } from './subscriptionDefenses';
 import type {
   SubscriptionQuote,
   SubscriptionHistoryResponse,
@@ -582,6 +585,7 @@ export const DjangoApi = {
         body: JSON.stringify({
           subscription_id: quote.subscription_id,
           quote_token: quote.quote_token,
+          ...(quote.penalty_policy ? { policy_acceptance_digest: quote.penalty_policy.digest } : {}),
         }),
       },
     );
@@ -690,7 +694,7 @@ export const DjangoApi = {
   subscriptionReceived: async (
     ownerId: string,
     page = 1,
-    status: 'all' | 'active' | 'expired' = 'all',
+    status: 'all' | 'active' | 'expired' | 'refunded' = 'all',
     search = '',
     signal?: AbortSignal,
   ): Promise<SubscriptionReceivedResponse> => {
@@ -721,6 +725,54 @@ export const DjangoApi = {
     }
 
     return result;
+  },
+
+  subscriptionObligations: async (ownerId: string, producer: boolean, page: number, signal?: AbortSignal): Promise<ObligationsResponse> => {
+    signal?.throwIfAborted();
+    const result = await request<ObligationsResponse>(`/api/subscription-obligations/?page=${page}`, {cache:'no-store',signal,headers:{'X-Report-Owner':ownerId}});
+    signal?.throwIfAborted();
+    return validateObligations(assertSubscriptionOwner(result,ownerId),producer,page);
+  },
+
+  producerPenaltyPolicy: async (ownerId: string, signal?: AbortSignal): Promise<PenaltyPolicyResponse> => {
+    signal?.throwIfAborted();
+    const result = await request<PenaltyPolicyResponse>('/api/subscription-penalty-policy/', { cache: 'no-store', signal, headers: { 'X-Report-Owner': ownerId } });
+    signal?.throwIfAborted();
+    return validatePenaltyPolicy(assertSubscriptionOwner(result, ownerId));
+  },
+  acceptProducerPenaltyPolicy: async (ownerId: string, version: string, digest: string, signal?: AbortSignal): Promise<PenaltyPolicyResponse> => {
+    signal?.throwIfAborted(); await ensureCsrf(); signal?.throwIfAborted();
+    const result = await request<PenaltyPolicyResponse>('/api/subscription-penalty-policy/', { method: 'POST', cache: 'no-store', signal, headers: { 'X-Report-Owner': ownerId }, body: JSON.stringify({ version, digest, accept: true }) });
+    signal?.throwIfAborted();
+    const data = validatePenaltyPolicy(assertSubscriptionOwner(result, ownerId));
+    if (!data.enabled || !data.accepted || data.policy?.version !== version || data.policy?.digest !== digest) throw new Error('No se pudo verificar la aceptación.');
+    return data;
+  },
+
+  producerSubscriptionDefenses: async (ownerId: string, signal?: AbortSignal): Promise<ProducerDefenseList> => {
+    signal?.throwIfAborted();
+    const data = await request<ProducerDefenseList>('/api/subscription-defenses/', {
+      cache: 'no-store', signal, headers: { 'X-Report-Owner': ownerId },
+    });
+    signal?.throwIfAborted();
+    assertSubscriptionOwner(data, ownerId);
+    if (!Array.isArray(data.reports)) throw new Error('Reportes recibidos inválidos.');
+    data.reports.forEach(validateDefenseReport);
+    return data;
+  },
+  submitProducerSubscriptionDefense: async (ownerId: string, reportId: number, description: string, signal?: AbortSignal): Promise<ProducerDefenseCreated> => {
+    signal?.throwIfAborted();
+    await ensureCsrf();
+    signal?.throwIfAborted();
+    const data = await request<ProducerDefenseCreated>('/api/subscription-defenses/', {
+      method: 'POST', cache: 'no-store', signal, headers: { 'X-Report-Owner': ownerId },
+      body: JSON.stringify({ report_id: reportId, description }),
+    });
+    signal?.throwIfAborted();
+    assertSubscriptionOwner(data, ownerId);
+    validateDefenseReport(data.report);
+    if (data.report.id !== reportId || data.report.can_submit_defense || data.report.defense?.description !== description) throw new Error('No se pudo verificar el descargo registrado.');
+    return data;
   },
 
   // Reportes privados de suscripciones.

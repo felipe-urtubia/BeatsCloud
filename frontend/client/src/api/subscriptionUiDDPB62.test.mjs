@@ -33,6 +33,16 @@ test('requiere aceptacion y no permite doble inicio', () => {
   assert.equal(canConfirmQuote(100, 1, true, true), false);
 });
 test('rechaza respuestas de otra cuenta', () => assert.throws(() => assertSubscriptionOwner({ owner_id: '12' }, '11')));
+const penaltyPolicy = { version: 'test-v1', text: 'Condiciones ficticias de responsabilidad.', fine_amount_clp: 1234, currency: 'CLP', refund_percent: 100, digest: 'a'.repeat(64), acceptance_id: 1, producer_id: 3, accepted_at: '2026-01-01T00:00:00Z' };
+test('acepta condiciones de responsabilidad completas', () => {
+  const data = { ...quote, penalty_policy: penaltyPolicy };
+  assert.equal(assertSubscriptionQuote(data, '11', 2), data);
+});
+test('rechaza condiciones de responsabilidad invalidas', () => {
+  for (const policy of [null, {}, ...[{ version: '' }, { text: '' }, { fine_amount_clp: 0 }, { refund_percent: 50 }, { currency: 'USD' }, { digest: 'bad' }, { acceptance_id: 0 }, { producer_id: 4 }, { accepted_at: 'bad' }].map(x => ({ ...penaltyPolicy, ...x }))]) {
+    assert.throws(() => assertSubscriptionQuote({ ...quote, penalty_policy: policy }, '11', 2));
+  }
+});
 test('valida condiciones de cotizacion', () => {
   assert.equal(assertSubscriptionQuote(quote, '11', 2), quote);
   for (const invalid of [{ amount_clp: 0 }, { currency: 'USD' }, { duration_count: 0 }, { expires_in: 601 }, { quote_token: '' }, { benefits: [123] }]) assert.throws(() => assertSubscriptionQuote({ ...quote, ...invalid }, '11', 2));

@@ -1,5 +1,8 @@
 import { SubscriptionCheckoutDDPB62 } from './SubscriptionCheckoutDDPB62';
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
+import { SubscriptionObligations } from './SubscriptionObligations';
+import { ProducerSubscriptionDefenses } from './ProducerSubscriptionDefenses';
+import { ProducerPenaltyPolicy } from './ProducerPenaltyPolicy';
 import { TrackCover } from './TrackCover';
 import React, { useLayoutEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -792,6 +795,9 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
               })
             )}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionObligations key={'obligations-' + currentUser.id} ownerId={currentUser.id} producer />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerSubscriptionDefenses key={'defenses-' + currentUser.id} ownerId={currentUser.id} />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerPenaltyPolicy key={'policy-' + currentUser.id} ownerId={currentUser.id} />}
           </div>
         )}
 

@@ -34,3 +34,9 @@ admin.site.register(
     SubscriptionReport,
     SubscriptionReportAdmin,
 )
+
+# Read-only economic obligations and TEST-only refund operations.
+from .models import SubscriptionBreachResolution
+from .admin_subscription_breach_resolution import SubscriptionBreachResolutionAdmin
+
+admin.site.register(SubscriptionBreachResolution, SubscriptionBreachResolutionAdmin)

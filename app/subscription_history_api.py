@@ -132,7 +132,7 @@ def _payment_row(payment, now, period=None):
         state = "review"
 
     elif period is not None:
-        state = "active" if period["active"] else "expired"
+        state = "refunded" if period.get("refunded") else ("active" if period["active"] else "expired")
 
     elif payment.fulfilled_at is not None:
         state = "review"
@@ -310,7 +310,7 @@ def subscription_received_api(request):
         status = request.GET.get("status", "all")
         search = request.GET.get("q", "").strip()
 
-        if status not in ("all", "active", "expired"):
+        if status not in ("all", "active", "expired", "refunded"):
             raise ValueError()
 
         if len(search) > 100:
@@ -351,7 +351,10 @@ def subscription_received_api(request):
             if status == "active" and not period["active"]:
                 continue
 
-            if status == "expired" and period["active"]:
+            if status == "expired" and (period["active"] or period.get("refunded")):
+                continue
+
+            if status == "refunded" and not period.get("refunded"):
                 continue
 
             row = _payment_row(payment, now, period)

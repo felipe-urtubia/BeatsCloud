@@ -153,6 +153,65 @@ class SubscriptionLegacyCheckoutTests(TestCase):
 
         self.assert_no_order()
 
+    def _accept_test_policy(self):
+        from .models import SubscriptionPenaltyPolicyAcceptance
+        from .subscription_penalty_policy import current_policy
+
+        policy = current_policy()
+        return SubscriptionPenaltyPolicyAcceptance.objects.create(
+            producer=self.producer_profile, version=policy["version"],
+            digest=policy["digest"], policy_text=policy["text"],
+            fine_amount_clp=policy["fine_amount_clp"],
+        )
+
+    def test_policy_visible_and_escaped_before_payment(self):
+        policy = {"version": "checkout-test-v1", "text": "Condiciones ficticias <script>alert(1)</script>.", "fine_amount_clp": 1234}
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY=policy):
+            self._accept_test_policy()
+            response = self.client.get(self.url)
+            self.assertContains(response, "checkout-test-v1")
+            self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+            self.assertNotContains(response, "<script>alert(1)</script>")
+            self.assertContains(response, "1234 CLP")
+            self.assertContains(response, "100% del pago original")
+            self.assertContains(response, "condiciones de responsabilidad y devolucion")
+            self.assert_no_order()
+
+    def test_policy_requires_existing_checkout_acceptance(self):
+        policy = {"version": "checkout-test-v1", "text": "Condiciones ficticias de responsabilidad.", "fine_amount_clp": 1234}
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY=policy):
+            self._accept_test_policy()
+            response = self.client.post(self.url, {"quote_token": self.token()})
+            self.assertEqual(response.status_code, 400)
+            self.assert_no_order()
+            quote = create_quote(self.artist.pk, self.plan)
+            response = self.client.post(self.url, {**self.payload(quote["quote_token"]), "policy_acceptance_digest": quote["penalty_policy"]["digest"]})
+            self.assertEqual(response.status_code, 200)
+            snapshot = WebpayTransaction.objects.get().suscripcion_snapshot
+            self.assertEqual(snapshot["penalty_policy"]["fine_amount_clp"], 1234)
+            self.assertEqual(snapshot["artist_policy_acceptance"]["digest"], quote["penalty_policy"]["digest"])
+            self.assertEqual(snapshot["artist_policy_acceptance"]["buyer_id"], self.artist.pk)
+
+    def test_policy_requires_specific_digest(self):
+        policy = {"version": "checkout-test-v1", "text": "Condiciones ficticias de responsabilidad.", "fine_amount_clp": 1234}
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY=policy):
+            self._accept_test_policy()
+            quote = create_quote(self.artist.pk, self.plan)
+            page = self.client.get(self.url)
+            self.assertContains(page, 'name="policy_acceptance_digest"')
+            self.assertContains(page, quote["penalty_policy"]["digest"])
+            for extra in ({}, {"policy_acceptance_digest": "0" * 64}):
+                response = self.client.post(self.url, {**self.payload(quote["quote_token"]), **extra})
+                self.assertEqual(response.status_code, 400)
+                self.assert_no_order()
+
+    def test_disabled_policy_not_displayed(self):
+        with self.settings(SUBSCRIPTION_PENALTY_POLICY=None):
+            response = self.client.get(self.url)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, 'aria-label="Condiciones de responsabilidad"')
+            self.assert_no_order()
+
     def test_missing_quote_rejected(self):
 
         response = self.client.post(

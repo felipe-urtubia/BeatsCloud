@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 
 from .models import WebpayTransaction
-from .subscription_membership import payment_expiry
+from .subscription_membership import payment_expiry, is_subscription_refunded
 
 
 def contract_snapshot(payment):
@@ -104,10 +104,12 @@ def contract_period(payment, now=None):
     if expires_at <= starts_at:
         return None
 
+    refunded = is_subscription_refunded(payment, now)
     return {
+        **({"refunded": True} if refunded else {}),
         "starts_at": starts_at,
         "expires_at": expires_at,
-        "active": now < expires_at,
+        "active": now < expires_at and not refunded,
         "duration_count": payment.suscripcion_duracion_cantidad,
         "duration_unit": payment.suscripcion_duracion_unidad,
     }

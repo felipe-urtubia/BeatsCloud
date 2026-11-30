@@ -9,7 +9,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.html import format_html
 
-from .models import SubscriptionReport
+from .models import SubscriptionReport, SubscriptionReportDefense, SubscriptionBreachDecision
 
 
 Status = SubscriptionReport.Status
@@ -88,11 +88,26 @@ def validate_transition(previous, target, resolution):
 
 class SubscriptionReportAdminForm(forms.ModelForm):
 
+    confirm_breach = forms.BooleanField(
+        required=False,
+        label="Confirmar incumplimiento comprobado",
+        help_text="Registra una decision explicita. No cobra multas ni devuelve dinero.",
+    )
+    defense_review_note = forms.CharField(
+        required=False, max_length=2000,
+        label="Revision de descargos y oportunidad de respuesta",
+        widget=forms.Textarea(attrs={"rows": 4}),
+        help_text=("Describe los antecedentes revisados. Si no hubo descargo, "
+                   "documenta la notificacion y la oportunidad razonable de responder."),
+    )
+
     class Meta:
         model = SubscriptionReport
         fields = (
             "status",
             "resolution",
+            "confirm_breach",
+            "defense_review_note",
         )
 
     def clean(self):
@@ -114,6 +129,22 @@ class SubscriptionReportAdminForm(forms.ModelForm):
             resolution,
         )
 
+        confirm = cleaned.get("confirm_breach", False)
+        note = (cleaned.get("defense_review_note") or "").strip()
+        if confirm:
+            if self.instance.status != Status.IN_REVIEW or target != Status.RESOLVED:
+                raise forms.ValidationError(
+                    "La confirmacion requiere un reporte en revision que se resuelve."
+                )
+            if not 20 <= len(note) <= 2000 or chr(0) in note:
+                raise forms.ValidationError(
+                    "Documenta la revision de descargos y oportunidad de respuesta (20 a 2000 caracteres)."
+                )
+        elif note:
+            raise forms.ValidationError(
+                "La nota de descargos requiere una confirmacion explicita."
+            )
+        cleaned["defense_review_note"] = note
         cleaned["resolution"] = resolution
 
         return cleaned
@@ -162,7 +193,35 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
 
     date_hierarchy = "created_at"
 
-    actions = None
+    actions = ["register_obligations"]
+
+    @admin.action(description="Registrar multa y devolucion pendientes", permissions=["register_obligations"])
+    def register_obligations(self, request, queryset):
+        from django.core.exceptions import ValidationError
+        from django.contrib import messages
+        from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
+        from django.template.response import TemplateResponse
+        from .subscription_breach_obligations import register_breach_obligations
+        ids = list(queryset.values_list("pk", flat=True)[:2])
+        if len(ids) != 1 or not self.has_register_obligations_permission(request):
+            self.message_user(request, "Selecciona exactamente un reporte autorizado.", level=messages.ERROR)
+            return None
+        if request.POST.get("confirm_obligations") != "yes":
+            context = {**self.admin_site.each_context(request),
+                       "title": "Confirmar registro de obligaciones pendientes",
+                       "report_id": ids[0], "action_checkbox_name": ACTION_CHECKBOX_NAME,
+                       "opts": self.model._meta}
+            return TemplateResponse(request, "admin/subscription_obligations_confirm.html", context)
+        try:
+            row, created = register_breach_obligations(report_id=ids[0], approver_id=request.user.pk)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+        else:
+            self.message_user(request, f"Resolucion #{row.pk}: {'registrada' if created else 'ya existente'}. Sin movimientos de dinero.", level=messages.SUCCESS)
+
+    def has_register_obligations_permission(self, request):
+        return can_moderate(request)
+
 
     readonly_fields = (
         "id",
@@ -171,6 +230,8 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
         "subscription",
         "reason",
         "description",
+        "producer_defense",
+        "breach_decision_details",
         "contract_details",
         "payment_details",
         "reviewed_by",
@@ -198,6 +259,7 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
                 "fields": (
                     "reason",
                     "description",
+                    "producer_defense",
                 ),
             },
         ),
@@ -216,6 +278,9 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
                 "fields": (
                     "status",
                     "resolution",
+                    "confirm_breach",
+                    "defense_review_note",
+                    "breach_decision_details",
                     "reviewed_by",
                     "reviewed_at",
                     "updated_at",
@@ -228,6 +293,30 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+    def get_fieldsets(self, request, obj=None):
+        groups = super().get_fieldsets(request, obj)
+        if obj is not None and obj.status == Status.IN_REVIEW and self.has_change_permission(request, obj):
+            return groups
+        return tuple(
+            (title, {**options, "fields": tuple(
+                f for f in options["fields"]
+                if f not in {"confirm_breach", "defense_review_note"}
+            )})
+            for title, options in groups
+        )
+
+    @admin.display(description="Decision de incumplimiento")
+    def breach_decision_details(self, obj):
+        decision = getattr(obj, "breach_decision", None)
+        if decision is None:
+            return "Sin confirmacion explicita de incumplimiento."
+        return format_html(
+            '<p>Incumplimiento confirmado | {} | Administrador #{}</p><p>Descargo registrado: {}</p><div style="white-space:pre-wrap">{}</div>',
+            decision.created_at.isoformat(), decision.decided_by_id,
+            "Si" if decision.defense_present else "No",
+            decision.defense_review_note,
+        )
 
     def has_module_permission(self, request):
 
@@ -309,6 +398,17 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
             )
 
         return obj
+
+    @admin.display(description="Descargo del productor")
+    def producer_defense(self, obj):
+        defense = getattr(obj, "defense", None)
+        if defense is None:
+            return "No se ha presentado un descargo."
+        return format_html(
+            '<div style="white-space:pre-wrap">{}</div><p>{}</p>',
+            defense.description,
+            defense.created_at.isoformat(),
+        )
 
     @admin.display(description="Contrato original")
 
@@ -404,6 +504,18 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
                 "Cambio de estado no autorizado."
             ) from exc
 
+        confirm = form.cleaned_data.get("confirm_breach", False)
+        note = (form.cleaned_data.get("defense_review_note") or "").strip()
+        if confirm and (
+            current.status != Status.IN_REVIEW
+            or obj.status != Status.RESOLVED
+            or not 20 <= len(note) <= 2000
+            or chr(0) in note
+        ):
+            raise PermissionDenied("Confirmacion de incumplimiento no autorizada.")
+        if not confirm and note:
+            raise PermissionDenied("Nota sin confirmacion explicita.")
+
         if (
             current.status == obj.status
             and current.resolution == resolution
@@ -425,5 +537,13 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
                 "updated_at",
             ]
         )
+
+        if confirm:
+            SubscriptionBreachDecision.objects.create(
+                report=current,
+                decided_by=request.user,
+                defense_review_note=note,
+                defense_present=SubscriptionReportDefense.objects.filter(report_id=current.pk).exists(),
+            )
 
         obj.refresh_from_db()

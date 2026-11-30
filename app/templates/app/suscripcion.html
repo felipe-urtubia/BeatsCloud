@@ -260,6 +260,15 @@
             </ul>
           </div>
 
+          {% if quote.penalty_policy %}
+          <section class="webpay-note" aria-label="Condiciones de responsabilidad">
+            <strong>Responsabilidad del productor</strong>
+            <p>Version: {{ quote.penalty_policy.version }}</p>
+            <p style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ quote.penalty_policy.text }}</p>
+            <p>Multa prevista para el productor: ${{ quote.penalty_policy.fine_amount_clp }} CLP.</p>
+            <p>Devolucion prevista por incumplimiento confirmado: {{ quote.penalty_policy.refund_percent }}% del pago original, sujeta a revision y procesamiento.</p>
+          </section>
+          {% endif %}
           <p>Pago unico, sin renovacion automatica.</p>
 
           <div class="summary-price">
@@ -304,9 +313,19 @@
               class="form-check-label"
               for="accept-subscription-terms"
             >
-              Acepto el precio, la duracion y los beneficios.
+              {% if quote.penalty_policy %}
+                Acepto el precio, la duracion, los beneficios y las condiciones de responsabilidad y devolucion.
+              {% else %}
+                Acepto el precio, la duracion y los beneficios.
+              {% endif %}
             </label>
           </div>
+          {% if quote.penalty_policy %}
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" required id="accept-penalty-policy" name="policy_acceptance_digest" value="{{ quote.penalty_policy.digest }}">
+            <label class="form-check-label" for="accept-penalty-policy">Confirmo especificamente la politica de responsabilidad mostrada.</label>
+          </div>
+          {% endif %}
           <button type="submit" class="btn btn-warning w-100">
             Continuar a Webpay
           </button>

@@ -509,3 +509,287 @@ class SubscriptionReport(models.Model):
 
     def __str__(self):
         return f"Reporte #{self.pk} - {self.status}"
+
+
+
+class SubscriptionBreachResolution(models.Model):
+    """Resolucion economica de un incumplimiento confirmado."""
+
+    class RefundStatus(models.TextChoices):
+        PENDING = "PENDING", "Pendiente"
+        PROCESSING = "PROCESSING", "En procesamiento"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "Requiere revision"
+        CONFIRMED = "CONFIRMED", "Devolucion confirmada"
+
+    class FineStatus(models.TextChoices):
+        PENDING = "PENDING", "Pendiente de cobro"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "Requiere revision"
+        CONFIRMED = "CONFIRMED", "Cobro confirmado"
+
+    report = models.OneToOneField(
+        SubscriptionReport,
+        on_delete=models.PROTECT,
+        related_name="breach_resolution",
+    )
+
+    payment = models.OneToOneField(
+        WebpayTransaction,
+        on_delete=models.PROTECT,
+        related_name="breach_resolution",
+    )
+
+    approved_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name="approved_breach_resolutions",
+    )
+
+    policy_reference = models.CharField(
+        max_length=160,
+    )
+
+    fine_amount_clp = models.PositiveBigIntegerField()
+
+    refund_amount_clp = models.PositiveBigIntegerField()
+
+    fine_status = models.CharField(
+        max_length=20,
+        choices=FineStatus.choices,
+        default=FineStatus.PENDING,
+        db_index=True,
+    )
+
+    refund_status = models.CharField(
+        max_length=20,
+        choices=RefundStatus.choices,
+        default=RefundStatus.PENDING,
+        db_index=True,
+    )
+
+    fine_reference = models.CharField(
+        max_length=160,
+        blank=True,
+        default="",
+    )
+
+    refund_reference = models.CharField(
+        max_length=160,
+        blank=True,
+        default="",
+    )
+
+    fine_confirmed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    refund_confirmed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+    )
+
+    updated_at = models.DateTimeField(
+        auto_now=True,
+    )
+
+    class Meta:
+        verbose_name = "Resolucion economica de suscripcion"
+        verbose_name_plural = "Resoluciones economicas de suscripciones"
+
+        ordering = ["-created_at", "-pk"]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fine_amount_clp__gt=0),
+                name="breach_positive_fine",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(refund_amount_clp__gt=0),
+                name="breach_positive_refund",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    fine_status__in=[
+                        "PENDING",
+                        "REVIEW_REQUIRED",
+                        "CONFIRMED",
+                    ]
+                ),
+                name="breach_valid_fine_status",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    refund_status__in=[
+                        "PENDING",
+                        "PROCESSING",
+                        "REVIEW_REQUIRED",
+                        "CONFIRMED",
+                    ]
+                ),
+                name="breach_valid_refund_status",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (
+                        models.Q(
+                            fine_status="CONFIRMED",
+                            fine_confirmed_at__isnull=False,
+                        )
+                        & ~models.Q(fine_reference="")
+                    )
+                    | (
+                        ~models.Q(fine_status="CONFIRMED")
+                        & models.Q(fine_confirmed_at__isnull=True)
+                    )
+                ),
+                name="breach_fine_confirmation",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    (
+                        models.Q(
+                            refund_status="CONFIRMED",
+                            refund_confirmed_at__isnull=False,
+                        )
+                        & ~models.Q(refund_reference="")
+                    )
+                    | (
+                        ~models.Q(refund_status="CONFIRMED")
+                        & models.Q(refund_confirmed_at__isnull=True)
+                    )
+                ),
+                name="breach_refund_confirmation",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        from django.core.exceptions import ValidationError
+
+        errors = {}
+
+        if not self.policy_reference.strip():
+            errors["policy_reference"] = (
+                "Debe identificarse la politica aplicable."
+            )
+
+        if self.report_id and self.payment_id:
+            report = self.report
+            payment = self.payment
+
+            if report.payment_id != payment.pk:
+                errors["payment"] = (
+                    "El pago no corresponde al reporte."
+                )
+
+            elif (
+                payment.user_id != report.artist.user_id
+                or payment.suscripcion_id != report.subscription_id
+                or payment.suscripcion.user_id != report.producer_id
+            ):
+                errors["payment"] = (
+                    "Las partes del contrato no coinciden."
+                )
+
+            if report.status != SubscriptionReport.Status.RESOLVED:
+                errors["report"] = (
+                    "El reporte debe estar resuelto."
+                )
+
+            if (
+                payment.status
+                != WebpayTransaction.ESTADO_AUTORIZADO
+                or not payment.fulfilled_at
+                or payment.archived_for_review
+                or not payment.suscripcion_id
+            ):
+                errors["payment"] = (
+                    "El pago no cumple las condiciones requeridas."
+                )
+
+            if self.refund_amount_clp != payment.amount:
+                errors["refund_amount_clp"] = (
+                    "La devolucion debe coincidir con el pago original."
+                )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"Resolucion economica #{self.pk}"
+
+
+class SubscriptionReportDefense(models.Model):
+    """Descargo privado e inmutable mediante la API del productor."""
+
+    report = models.OneToOneField(
+        SubscriptionReport, on_delete=models.PROTECT, related_name="defense"
+    )
+    description = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(description=""),
+                name="subscription_defense_not_empty",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Descargo del reporte #{self.report_id}"
+
+
+class SubscriptionBreachDecision(models.Model):
+    """Confirmacion administrativa explicita, sin efectos economicos."""
+
+    report = models.OneToOneField(
+        SubscriptionReport, on_delete=models.PROTECT,
+        related_name="breach_decision",
+    )
+    decided_by = models.ForeignKey(
+        User, on_delete=models.PROTECT,
+        related_name="subscription_breach_decisions",
+    )
+    defense_review_note = models.CharField(max_length=2000)
+    defense_present = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(defense_review_note=""),
+                name="breach_decision_review_note_required",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Incumplimiento confirmado: reporte #{self.report_id}"
+
+
+class SubscriptionPenaltyPolicyAcceptance(models.Model):
+    """Aceptacion expresa de una politica comercial por un productor."""
+
+    producer = models.ForeignKey(
+        Usuario, on_delete=models.PROTECT, related_name="penalty_policy_acceptances",
+    )
+    version = models.CharField(max_length=80)
+    digest = models.CharField(max_length=64)
+    policy_text = models.TextField(max_length=10000)
+    fine_amount_clp = models.PositiveBigIntegerField()
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["producer", "version"], name="unique_producer_penalty_version"),
+            models.CheckConstraint(condition=models.Q(fine_amount_clp__gt=0), name="penalty_policy_positive_fine"),
+            models.CheckConstraint(condition=~models.Q(version="") & ~models.Q(digest="") & ~models.Q(policy_text=""), name="penalty_policy_required_terms"),
+        ]
+
+    def __str__(self):
+        return f"Aceptacion {self.version} - productor #{self.producer_id}"

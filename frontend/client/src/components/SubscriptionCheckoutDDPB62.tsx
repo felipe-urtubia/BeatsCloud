@@ -85,11 +85,18 @@ export function SubscriptionCheckoutDDPB62({ ownerId, producerId, planId, onClos
         <p className="text-2xl font-bold text-amber-400">{clp.format(quote.amount_clp)} CLP</p>
         <p className="text-sm text-zinc-300">Duración: {quote.duration_count} {quote.duration_unit === 'anios' ? (quote.duration_count === 1 ? 'año' : 'años') : (quote.duration_count === 1 ? 'mes' : 'meses')}</p>
         {quote.benefits.length > 0 && <ul className="list-disc pl-5 text-sm text-zinc-300">{quote.benefits.map((benefit, i) => <li key={i}>{benefit}</li>)}</ul>}
+        {quote.penalty_policy && <section aria-label="Condiciones de responsabilidad" className="rounded-xl border border-amber-500/30 bg-zinc-950/30 p-4 space-y-2 text-sm text-zinc-200">
+          <h5 className="font-semibold text-white">Responsabilidad del productor</h5>
+          <p>Versión: {quote.penalty_policy.version}</p>
+          <p className="whitespace-pre-wrap break-words">{quote.penalty_policy.text}</p>
+          <p>Multa prevista para el productor: {clp.format(quote.penalty_policy.fine_amount_clp)} CLP.</p>
+          <p>Devolución prevista por incumplimiento confirmado: {quote.penalty_policy.refund_percent}% del pago original, sujeta a revisión y procesamiento.</p>
+        </section>}
         <p className="text-sm text-zinc-400">Pago único por el período completo. No se realiza renovación automática.</p>
         {expired ? <p role="status" className="text-amber-300">La cotización venció. Solicita una nueva.</p> : <p className="text-sm text-zinc-400">Cotización válida por {Math.max(0, Math.ceil((deadline - now) / 1000))} segundos.</p>}
         <label className="flex gap-2 items-start text-sm text-zinc-200">
           <input type="checkbox" checked={accepted} disabled={busy || expired} onChange={event => setAccepted(event.target.checked)} />
-          Confirmo el precio, duración y condiciones originales de este plan.
+          {quote.penalty_policy ? "Confirmo el precio, duración, beneficios y condiciones de responsabilidad y devolución de este plan." : "Confirmo el precio, duración y condiciones originales de este plan."}
         </label>
         <button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy)} onClick={() => void pay()} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Confirmar y pagar con Webpay'}</button>
       </>}

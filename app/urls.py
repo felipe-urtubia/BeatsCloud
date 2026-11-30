@@ -185,3 +185,22 @@ urlpatterns += [
         name="api_subscription_received",
     ),
 ]
+
+
+# Descargos privados de productores.
+from .subscription_defenses_api import subscription_defenses_api
+
+urlpatterns += [
+    path("api/subscription-defenses/", subscription_defenses_api, name="api_subscription_defenses"),
+]
+
+
+# Aceptacion privada de condiciones de responsabilidad del productor.
+from .subscription_penalty_policy import subscription_penalty_policy_api
+
+urlpatterns += [
+    path("api/subscription-penalty-policy/", subscription_penalty_policy_api, name="api_subscription_penalty_policy"),
+]
+
+from .subscription_obligations_api import subscription_obligations_api
+urlpatterns += [path("api/subscription-obligations/", subscription_obligations_api, name="api_subscription_obligations")]
