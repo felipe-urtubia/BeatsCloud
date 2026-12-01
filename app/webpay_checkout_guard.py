@@ -197,6 +197,9 @@ def create_pending_webpay_order(
                     "El carrito contiene tracks retirados o no disponibles."
                 )
 
+            from .paypal_academic_evidence import academic_track_ids
+            if tracks & academic_track_ids(user):
+                raise PaymentStartBlocked("El carrito contiene pistas adquiridas por PayPal Sandbox.")
             perfil = Usuario.objects.filter(user_id=user.pk).first()
             if perfil is not None and HistorialCompra.objects.filter(
                 usuario=perfil,

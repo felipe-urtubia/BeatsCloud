@@ -1,9 +1,9 @@
 import { TrackCover } from './TrackCover';
 import { DjangoApi } from '../api/django.service';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
-import { PayPalAvailabilityNotice } from './PayPalAvailabilityNotice';
-import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalCheckout73';
-import { hasJournal } from '../paypalCheckout73.mjs';
+import { PayPalAvailabilityNotice } from './PayPalSandboxNotice';
+import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalSandboxCheckout';
+import { hasJournal } from '../paypalSandboxDemo.mjs';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { getResourceBadgeInfo } from '../utils/resourceHelpers';
@@ -479,7 +479,7 @@ export const CartPage: React.FC<CartPageProps> = ({
 
               <button
                 type="button"
-                disabled={isProcessing || total <= 0 || !!paypalJournal.entry}
+                disabled={isProcessing || total <= 0 || paypalJournal.pending}
                 onClick={handleStartCheckout}
                 className="rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black px-4 py-3 text-xs disabled:opacity-50"
               >

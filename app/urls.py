@@ -323,3 +323,15 @@ urlpatterns += [
     _ddpb90_live_path("api/payments/paypal/live/economics/refunds/reservations/<int:reservation_id>/process/", _ddpb90_economic.refund_process_api, name="api_ddpb90_live_economic_refund_process"),
     _ddpb90_live_path("api/payments/paypal/live/economics/refunds/reservations/<int:reservation_id>/recover/", _ddpb90_economic.refund_recover_api, name="api_ddpb90_live_economic_refund_recover"),
 ]
+
+# DDPB-90 local DEMO evidence and synthetic audio (never commercial delivery).
+from . import paypal_demo_delivery as _ddpb90_demo_delivery
+urlpatterns += [
+    path('api/payments/paypal/demo/receipts/', _ddpb90_demo_delivery.receipts_api, name='api_ddpb90_demo_receipts'),
+    path('api/payments/paypal/demo/receipts/<uuid:order_id>/tracks/<int:track_id>/download/', _ddpb90_demo_delivery.download_api, name='api_ddpb90_demo_download'),
+]
+
+# DDPB90 academic TEST history; no commercial receipt or provider call.
+from . import paypal_academic_receipts_api as _academic_receipts
+urlpatterns += [path('api/payments/paypal/academic/receipts/', _academic_receipts.receipts_api, name='api_ddpb90_academic_receipts')]
+urlpatterns += [path('api/payments/paypal/academic/producer-receipts/', _academic_receipts.producer_receipts_api, name='api_ddpb90_academic_producer_receipts')]

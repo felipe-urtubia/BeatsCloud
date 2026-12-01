@@ -1,5 +1,6 @@
 import { SubscriptionCheckoutDDPB62 } from './SubscriptionCheckoutDDPB62';
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
+import { PayPalAcademicProducerReceipts } from './PayPalDemoReceipts';
 import { SubscriptionObligations } from './SubscriptionObligations';
 import { PayPalRecords } from './PayPalRecords7B';
 import { ProducerSubscriptionDefenses } from './ProducerSubscriptionDefenses';
@@ -796,6 +797,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
               })
             )}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
+            {isOwner && currentUser && <PayPalAcademicProducerReceipts ownerId={currentUser.id} />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionObligations key={'obligations-' + currentUser.id} ownerId={currentUser.id} producer />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <PayPalRecords key={'paypal-obligations-' + currentUser.id} ownerId={currentUser.id} kind="producer" />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerSubscriptionDefenses key={'defenses-' + currentUser.id} ownerId={currentUser.id} />}
@@ -806,6 +808,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
         {/* Tab 3: Sales History */}
         {activeTab === 'ventas' && isOwner && (
           <div className="mt-8 bg-[#14151f] border border-zinc-800 rounded-2xl overflow-hidden">
+            {currentUser && <PayPalAcademicProducerReceipts ownerId={currentUser.id} />}
             {producerSales.length === 0 ? (
               <p className="p-8 text-center text-sm text-zinc-400">
                 Aún no registras ventas. Promociona tus beats en redes sociales para conseguir tus primeras compras.

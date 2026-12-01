@@ -368,3 +368,18 @@ globals().update(_ddpb90_load_live_settings(
 ))
 del _ddpb90_environ, _ddpb90_load_live_settings
 # END DDPB90 LIVE CONFIGURATION
+
+# DDPB-90: fail closed on effective academic startup configuration.
+from beatcloud.academic_sandbox_settings import (
+    validate_academic_environment as _validate_academic,
+    validate_effective_academic_environment as _validate_effective_academic,
+)
+from types import SimpleNamespace as _AcademicSettings
+BEATSCLOUD_ACADEMIC_RENDER_HOST = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
+try:
+    BEATSCLOUD_ACADEMIC_SANDBOX = _validate_academic(os.environ)
+    _validate_effective_academic(_AcademicSettings(**globals().copy()), os.environ,
+                                 webpay_test=_WebpayIntegrationType.TEST)
+except ValueError as _academic_error:
+    raise ImproperlyConfigured(str(_academic_error)) from None
+del _validate_academic, _validate_effective_academic, _AcademicSettings

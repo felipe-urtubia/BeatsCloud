@@ -32,6 +32,9 @@ def _error(code, status):
 
 
 def _available():
+    if getattr(settings, "BEATSCLOUD_ACADEMIC_SANDBOX", False) is True:
+        from beatcloud.academic_sandbox_runtime import academic_runtime_ready
+        return academic_runtime_ready()
     return (
         settings.DEBUG is True
         and getattr(
@@ -60,6 +63,10 @@ def _endpoint(method, *, sandbox=True):
                 return _error("AUTHENTICATION_REQUIRED", 401)
 
             if not user.is_active:
+                return _error("ACCOUNT_UNAVAILABLE", 403)
+
+            expected_owner = request.headers.get("X-BeatsCloud-Owner")
+            if expected_owner is not None and expected_owner != str(user.pk):
                 return _error("ACCOUNT_UNAVAILABLE", 403)
 
             if sandbox and not _available():

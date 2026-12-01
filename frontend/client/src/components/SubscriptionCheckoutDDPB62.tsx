@@ -3,9 +3,9 @@ import { DjangoApi } from '../api/django.service';
 import type { SubscriptionQuote } from '../api/subscriptionPayments';
 import { subscriptionPlanId, quoteDeadline, quoteMatchesScope, canConfirmQuote } from '../api/subscriptionUiDDPB62';
 import { useApp } from '../context/AppContext';
-import { PayPalAvailabilityNotice } from './PayPalAvailabilityNotice';
-import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalCheckout73';
-import { hasJournal } from '../paypalCheckout73.mjs';
+import { PayPalAvailabilityNotice } from './PayPalSandboxNotice';
+import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalSandboxCheckout';
+import { hasJournal } from '../paypalSandboxDemo.mjs';
 
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
 
@@ -106,7 +106,7 @@ export function SubscriptionCheckoutDDPB62({ ownerId, producerId, planId, onClos
         <PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="subscription">
           {paypalOwnerId && <PayPalCheckoutPanel key={`${ownerId}:${planId}:${quote.quote_token}`} owner={paypalOwnerId} kind="SUBSCRIPTION" amount={quote.amount_clp} allowed={canConfirmQuote(deadline, now, accepted, busy)} subscription={{subscription_id:quote.subscription_id,quote_token:quote.quote_token,...(quote.penalty_policy?{policy_acceptance_digest:quote.penalty_policy.digest}:{})}} />}
         </PayPalAvailabilityNotice>
-        <button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy) || !!paypalJournal.entry} onClick={() => void pay()} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Confirmar y pagar con Webpay'}</button>
+        <button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy) || paypalJournal.pending} onClick={() => void pay()} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Confirmar y pagar con Webpay'}</button>
       </>}
       {!loading && !busy && (!quote || expired) && <button type="button" onClick={() => setRevision(value => value + 1)} className="rounded-lg border border-zinc-600 px-4 py-2 text-white">Solicitar nueva cotización</button>}
     </section>

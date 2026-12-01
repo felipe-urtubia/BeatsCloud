@@ -212,6 +212,9 @@ def ser_track(t: Track, comprador=None):
             HistorialCompra.objects.filter(usuario=perfil, track=t).exists()
             or HistorialVenta.objects.filter(comprador=comprador, track=t).exists()
         )
+        if perfil and not is_purchased:
+            from .paypal_academic_receipts import has_academic_track
+            is_purchased = has_academic_track(comprador, t.pk)
     return {
         "id_track": t.id_track,
         "nombre_track": t.nombre_track,
@@ -675,10 +678,13 @@ def _puede_escuchar_completo(request, track):
     perfil = Usuario.objects.filter(user=request.user).first()
     if perfil is None:
         return False
-    return (
+    if (
         HistorialCompra.objects.filter(usuario=perfil, track=track).exists()
         or HistorialVenta.objects.filter(comprador=request.user, track=track).exists()
-    )
+    ):
+        return True
+    from .paypal_academic_receipts import has_academic_track
+    return has_academic_track(request.user, track.pk)
 
 
 def preview_stream_api(request, track_id):
@@ -801,8 +807,10 @@ def cart_add_api(request, track_id):
         return _err(
             "Este track se conserva únicamente para compradores anteriores.", 409
         )
+    from .paypal_academic_evidence import academic_track_ids
     if (
-        HistorialCompra.objects.filter(usuario=perfil, track=track).exists()
+        track.pk in academic_track_ids(request.user)
+        or HistorialCompra.objects.filter(usuario=perfil, track=track).exists()
         or HistorialVenta.objects.filter(comprador=request.user, track=track).exists()
     ):
         return _err(

@@ -1511,6 +1511,10 @@ def reproducir_track(request, track_id):
                     ).exists()
                 )
 
+    if not puede_escuchar_completo and request.user.is_authenticated:
+        from .paypal_academic_receipts import has_academic_track
+        puede_escuchar_completo = has_academic_track(request.user, track.pk)
+
     if not puede_escuchar_completo:
         from django.http import HttpResponseForbidden
         return HttpResponseForbidden(
@@ -1559,6 +1563,10 @@ def descargar_track(request, track_id):
             track=track,
         ).exists()
     )
+
+    if not ya_comprado:
+        from .paypal_academic_receipts import has_academic_track
+        ya_comprado = has_academic_track(request.user, track.pk)
 
     if not ya_comprado:
         messages.error(
@@ -2287,6 +2295,11 @@ def agregar_al_carrito(request, track_id):
             'Ya compraste este track anteriormente. Puedes descargarlo desde esta página.'
         )
         return redirect('detalle', track_id=track_id)
+
+    from .paypal_academic_evidence import academic_track_ids
+    if track.pk in academic_track_ids(request.user):
+        messages.info(request, "Ya adquiriste este track mediante PayPal Sandbox.")
+        return redirect("detalle", track_id=track_id)
 
     # Impedir agregar el mismo track más de una vez al carrito.
     if Venta.objects.filter(

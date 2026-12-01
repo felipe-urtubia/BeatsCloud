@@ -17,6 +17,11 @@ QUOTE_AGE = 300
 
 
 def _enabled():
+    if getattr(settings, "BEATSCLOUD_ACADEMIC_SANDBOX", False) is True:
+        from beatcloud.academic_sandbox_runtime import academic_runtime_ready
+        if not academic_runtime_ready():
+            raise PayPalError("PayPal Sandbox academico deshabilitado.")
+        return
     if getattr(settings, 'PAYPAL_SANDBOX_ENABLED', False) is not True:
         raise PayPalError('PayPal Sandbox deshabilitado.')
 

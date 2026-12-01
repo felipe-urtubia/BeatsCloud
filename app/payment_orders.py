@@ -73,7 +73,9 @@ def reserve_cart_order(*, buyer_id, expected_amount_clp):
         raise PaymentOrderError("El carrito cambio. Actualiza antes de pagar.")
     if len(tracks) != len(track_ids) or len(track_ids) != len(rows):
         raise PaymentOrderError("Carrito invalido o duplicado.")
-    if (HistorialCompra.objects.filter(usuario=artist, track_id__in=track_ids).exists()
+    from .paypal_academic_evidence import academic_track_ids
+    if (track_ids & academic_track_ids(artist.user)
+            or HistorialCompra.objects.filter(usuario=artist, track_id__in=track_ids).exists()
             or HistorialVenta.objects.filter(comprador_id=buyer_id, track_id__in=track_ids).exists()):
         raise PaymentOrderError("El carrito contiene pistas ya adquiridas.")
     snapshot = []

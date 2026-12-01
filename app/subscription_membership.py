@@ -92,7 +92,8 @@ def subscription_periods(user_id, now=None):
     for plan_id, period in _paypal_subscription_periods(user_id, now).items():
         if plan_id not in periods or period["starts_at"] > periods[plan_id]["starts_at"]:
             periods[plan_id] = period
-    return periods
+    from .paypal_academic_delivery import academic_periods, merge_periods
+    return merge_periods(periods, academic_periods(user_id, now))
 
 
 def active_subscription_ids(user_id, now=None):
@@ -116,6 +117,10 @@ def has_active_subscription(user_id, plan_id, now=None):
     )
 
     alternate = _paypal_subscription_periods(user_id, now, plan_id).get(plan_id)
+    from .paypal_academic_delivery import academic_periods
+    academic = academic_periods(user_id, now, plan_id).get(plan_id)
+    if academic is not None and (alternate is None or academic["starts_at"] > alternate["starts_at"]):
+        alternate = academic
     if alternate is not None and (payment is None or alternate["starts_at"] > payment.fulfilled_at):
         return alternate["active"]
     return (payment is not None and now < payment_expiry(payment)

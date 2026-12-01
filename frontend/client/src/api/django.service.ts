@@ -326,8 +326,10 @@ export const DjangoApi = {
   claimFreeTrack: (id: number) =>
     ensureCsrf().then(() => request<{ ok: boolean }>(`/api/track/${id}/claim-free/`, { method: 'POST' })),
   license: (id: number) => request<DLicense>(`/api/track/${id}/license/`),
-  downloadTrack: async (id: number, fallbackName: string) => {
-    const response = await fetch(`${BASE}/api/track/${id}/descargar/`, { credentials: 'same-origin' });
+  downloadTrack: async (id: number, fallbackName: string, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const response = await fetch(`${BASE}/api/track/${id}/descargar/`, { credentials: 'same-origin', signal });
+    signal?.throwIfAborted();
     if (!response.ok) {
       if (response.status === 401) invalidateApiSession();
       const detail = await response.text();
@@ -365,6 +367,7 @@ export const DjangoApi = {
         throw new Error('El servidor devolvio un destino de descarga no permitido.');
       }
 
+      signal?.throwIfAborted();
       const link = document.createElement('a');
       link.href = signedUrl.toString();
       link.download = payload.filename;
@@ -391,7 +394,9 @@ export const DjangoApi = {
         // Conserva el nombre alternativo si la codificacion es invalida.
       }
     }
-    const url = URL.createObjectURL(await response.blob());
+    const blob = await response.blob();
+    signal?.throwIfAborted();
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = filename;

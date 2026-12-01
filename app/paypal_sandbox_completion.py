@@ -22,11 +22,13 @@ def _valid_reference(value):
 @transaction.atomic
 def complete_sandbox_order(*, buyer_id, attempt_id):
 
-    if (
-        settings.DEBUG is not True
-        or getattr(settings, "PAYPAL_SANDBOX_ENABLED", False)
-        is not True
-    ):
+    academic = getattr(settings, "BEATSCLOUD_ACADEMIC_SANDBOX", False) is True
+    if academic:
+        from beatcloud.academic_sandbox_runtime import academic_runtime_ready
+        allowed = academic_runtime_ready()
+    else:
+        allowed = settings.DEBUG is True and getattr(settings, "PAYPAL_SANDBOX_ENABLED", False) is True
+    if not allowed:
         raise PaymentOrderError("Cierre Sandbox deshabilitado.")
 
     if not isinstance(attempt_id, UUID):
@@ -79,6 +81,9 @@ def complete_sandbox_order(*, buyer_id, attempt_id):
         ):
             raise PaymentOrderError("Cierre Sandbox inconsistente.")
 
+        if academic:
+            from .paypal_academic_delivery import close_academic_cart
+            close_academic_cart(order, buyer_id=buyer_id, now=now)
         return _result(order, attempt)
 
     if (
@@ -103,6 +108,9 @@ def complete_sandbox_order(*, buyer_id, attempt_id):
         "updated_at",
     ])
 
+    if academic:
+        from .paypal_academic_delivery import close_academic_cart
+        close_academic_cart(order, buyer_id=buyer_id, now=now)
     return _result(order, attempt)
 
 

@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validateAcademicPage,fetchAcademicPage} from '../src/paypalAcademicReceipts.mjs';
+const order='baf25f4a-2bc2-47b9-af66-9d5fc4f1942b',time='2026-12-01T12:00:00Z';
+const common={order_id:order,environment:'TEST',provider:'PAYPAL',status:'TEST_COMPLETED',completed_at:time,title:'Catalogo',amount_clp:2400,amount_minor:240,currency:'USD',commercial_entitlements_granted:false};
+const track=(id)=>({...common,track_id:id,line_amount_clp:1200,download_available:true,document:{track_id:id,amount_clp:1200,record_type:'academic_test_receipt',verified:true,commercial_validity:false,license_code:'TEST-'+'A'.repeat(24),verification_hash:'a'.repeat(64),purchase_reference:'PP-TEST-'+order,issue_date:time}});
+const page=()=>({owner_id:'3',environment:'TEST',page:1,page_size:20,has_more:false,purchases:[track(42),track(43)],subscriptions:[]});
+test('multi track same order',()=>assert.equal(validateAcademicPage(page(),'3',1).purchases.length,2));
+test('wrong owner',()=>assert.throws(()=>validateAcademicPage(page(),'4',1)));
+test('wrong page',()=>assert.throws(()=>validateAcademicPage(page(),'3',2)));
+test('duplicate track',()=>{const x=page();x.purchases.push(track(42));assert.throws(()=>validateAcademicPage(x,'3',1));});
+test('commercial document rejected',()=>{const x=page();x.purchases[0].document.commercial_validity=true;assert.throws(()=>validateAcademicPage(x,'3',1));});
+test('wrong document track',()=>{const x=page();x.purchases[0].document.track_id=99;assert.throws(()=>validateAcademicPage(x,'3',1));});
+test('expired benefits rejected',()=>{const x=page();x.subscriptions=[{...common,subscription_id:2,commercial_validity:false,expires_at:'2027-12-01T12:00:00Z',duration_count:1,duration_unit:'anios',active:false,benefits:['X']}];assert.throws(()=>validateAcademicPage(x,'3',1));x.subscriptions[0].benefits=[];assert.equal(validateAcademicPage(x,'3',1).subscriptions.length,1);});
+test('producer own line projection',()=>{const x={...page(),sales:[{...common,track_id:42,commercial_validity:false,amount_clp:1200}]};assert.equal(validateAcademicPage(x,'3',1,true).purchases[0].amount_clp,1200);x.sales[0].environment='LIVE';assert.throws(()=>validateAcademicPage(x,'3',1,true));});
+test('private GET and disabled response',async()=>{let hit=false;const x=await fetchAcademicPage('3',1,true,{fetchImpl:async(url,opts)=>{hit=true;assert.equal(url,'/api/payments/paypal/academic/producer-receipts/?page=1');assert.equal(opts.headers['X-BeatsCloud-Owner'],'3');assert.equal(opts.credentials,'same-origin');return new Response('',{status:503});}});assert.equal(x,null);assert.ok(hit);});
+test('aborted request never starts',async()=>{const c=new AbortController();c.abort();await assert.rejects(fetchAcademicPage('3',1,false,{signal:c.signal,fetchImpl:async()=>{throw new Error('unexpected request');}}),{name:'AbortError'});});

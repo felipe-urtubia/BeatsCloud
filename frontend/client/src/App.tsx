@@ -26,7 +26,8 @@ import {
 import { BackendStatusBanner } from './components/BackendStatusBanner';
 import { WebpayReceipt } from './components/WebpayReceipt';
 import { SubscriptionFineReturn } from './components/SubscriptionFineReturn';
-import { PayPalPendingOrder } from './components/PayPalCheckout73';
+import { PayPalPendingOrder } from './components/PayPalSandboxCheckout';
+import { PayPalDemoReceipts } from './components/PayPalDemoReceipts';
 import { getProtectedSectionNotice } from './navigation/authGuard';
 import { X } from 'lucide-react';
 import { AccountDeletionModal } from './components/AccountDeletionModal';
@@ -238,6 +239,7 @@ export const App: React.FC = () => {
           onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         />
         <BackendStatusBanner />
+        <div role="status" className="bg-amber-300 px-4 py-2 text-center text-xs font-bold text-black">BEATSCLOUD DEMO - entorno de prueba, sin dinero real</div>
       <div aria-label="Notificaciones" className="fixed right-4 top-20 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite" aria-relevant="additions">
         {notifications.map((notification) => (
           <div
@@ -257,6 +259,7 @@ export const App: React.FC = () => {
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28">
           <React.Suspense fallback={<div role="status" className="p-6 text-zinc-400">Cargando sección...</div>}>
           <PayPalPendingOrder />
+          {(currentTab === 'carrito' || currentTab === 'perfil') && <PayPalDemoReceipts />}
           <SubscriptionFineReturn ownerId={currentUser?.role === 'productor' ? currentUser.id : null} onLogin={()=>handleOpenAuth('login')} onProfile={()=>handleNavigateTab('perfil')} />
           {authNotice && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 bg-zinc-900 p-4 text-sm text-amber-100">
