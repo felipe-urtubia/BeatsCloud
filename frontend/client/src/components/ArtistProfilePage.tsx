@@ -1,5 +1,6 @@
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
 import { SubscriptionObligations } from './SubscriptionObligations';
+import { PayPalRecords } from './PayPalRecords7B';
 import {
   SubscriptionReportScope,
   SubscriptionReportForm,
@@ -507,6 +508,8 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
           <div className="mt-6 space-y-4">
             {reportOwnerId && <SubscriptionHistoryDDPB62 key={reportOwnerId} ownerId={reportOwnerId} />}
             {reportOwnerId && <SubscriptionObligations key={'obligations-' + reportOwnerId} ownerId={reportOwnerId} />}
+            {reportOwnerId && <PayPalRecords key={'paypal-history-'+reportOwnerId} ownerId={reportOwnerId} kind="history" />}
+            {reportOwnerId && <PayPalRecords key={'paypal-obligations-'+reportOwnerId} ownerId={reportOwnerId} kind="artist" />}
             <SubscriptionReportScope ownerId={reportOwnerId}>
             <h3 className="text-lg font-bold text-white">
               Mis membresías

@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
 from .models import SubscriptionReport, SubscriptionReportDefense, Usuario
+from .subscription_report_origin import report_snapshot
 
 
 def error(detail, status=400):
@@ -24,7 +25,7 @@ def producer_for(user_id):
 
 def serialize(report):
     defense = getattr(report, "defense", None)
-    snapshot = report.payment.suscripcion_snapshot
+    snapshot = report_snapshot(report)
     title = snapshot.get("detalle") if isinstance(snapshot, dict) else None
     return {
         "id": report.pk,
@@ -55,7 +56,7 @@ def subscription_defenses_api(request):
         return error("Solo los productores pueden acceder a sus descargos.", 403)
     if request.method == "GET":
         reports = SubscriptionReport.objects.filter(producer_id=producer.pk).select_related(
-            "subscription", "payment", "defense"
+            "subscription", "payment", "payment_order", "defense"
         )
         return JsonResponse({"owner_id": str(request.user.pk), "reports": [serialize(r) for r in reports]})
     if request.content_type != "application/json":

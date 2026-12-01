@@ -301,3 +301,70 @@ LICENSE_SIGNING_KEY_FALLBACKS = tuple(
     ).split(",")
     if clave.strip()
 )
+
+
+# ============================================================
+# DDPB-90 - PayPal Sandbox
+# Disabled by default. Server environment takes precedence.
+# ============================================================
+
+import os as _paypal_os
+from pathlib import Path as _PayPalPath
+from dotenv import dotenv_values as _paypal_dotenv_values
+
+_paypal_local_env = _paypal_dotenv_values(
+    _PayPalPath(__file__).resolve().parent.parent / ".env",
+    interpolate=False,
+)
+
+
+def _paypal_env(name, default=""):
+    if name in _paypal_os.environ:
+        return _paypal_os.environ[name]
+
+    value = _paypal_local_env.get(name)
+    return default if value is None else value
+
+
+PAYPAL_SANDBOX_ENABLED = (
+    _paypal_env("PAYPAL_SANDBOX_ENABLED", "false")
+    .strip()
+    .lower() == "true"
+)
+
+PAYPAL_SANDBOX_CLIENT_ID = _paypal_env(
+    "PAYPAL_SANDBOX_CLIENT_ID"
+)
+
+PAYPAL_SANDBOX_CLIENT_SECRET = _paypal_env(
+    "PAYPAL_SANDBOX_CLIENT_SECRET"
+)
+
+PAYPAL_SANDBOX_MERCHANT_ID = _paypal_env(
+    "PAYPAL_SANDBOX_MERCHANT_ID"
+)
+
+PAYPAL_SANDBOX_CLP_PER_USD = _paypal_env(
+    "PAYPAL_SANDBOX_CLP_PER_USD"
+)
+
+PAYPAL_SANDBOX_RETURN_URL = _paypal_env(
+    "PAYPAL_SANDBOX_RETURN_URL"
+)
+
+PAYPAL_SANDBOX_CANCEL_URL = _paypal_env(
+    "PAYPAL_SANDBOX_CANCEL_URL"
+)
+
+del _paypal_local_env
+del _paypal_env
+
+# BEGIN DDPB90 LIVE CONFIGURATION
+from os import environ as _ddpb90_environ
+from beatcloud.paypal_live_settings import load_live_settings as _ddpb90_load_live_settings
+
+globals().update(_ddpb90_load_live_settings(
+    _ddpb90_environ, sandbox_enabled=PAYPAL_SANDBOX_ENABLED,
+))
+del _ddpb90_environ, _ddpb90_load_live_settings
+# END DDPB90 LIVE CONFIGURATION

@@ -26,6 +26,7 @@ import {
 import { BackendStatusBanner } from './components/BackendStatusBanner';
 import { WebpayReceipt } from './components/WebpayReceipt';
 import { SubscriptionFineReturn } from './components/SubscriptionFineReturn';
+import { PayPalPendingOrder } from './components/PayPalCheckout73';
 import { getProtectedSectionNotice } from './navigation/authGuard';
 import { X } from 'lucide-react';
 import { AccountDeletionModal } from './components/AccountDeletionModal';
@@ -255,6 +256,7 @@ export const App: React.FC = () => {
         {/* Dynamic Main Views Container */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28">
           <React.Suspense fallback={<div role="status" className="p-6 text-zinc-400">Cargando sección...</div>}>
+          <PayPalPendingOrder />
           <SubscriptionFineReturn ownerId={currentUser?.role === 'productor' ? currentUser.id : null} onLogin={()=>handleOpenAuth('login')} onProfile={()=>handleNavigateTab('perfil')} />
           {authNotice && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 bg-zinc-900 p-4 text-sm text-amber-100">

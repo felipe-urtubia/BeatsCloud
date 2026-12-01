@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.contrib.auth.models import User
 from django.db.models.signals import post_migrate
@@ -188,11 +190,13 @@ class HistorialCompra(models.Model):
     ORIGEN_DESCONOCIDO = "unknown"
     ORIGEN_GRATUITO = "free"
     ORIGEN_WEBPAY = "webpay"
+    ORIGEN_PAYPAL = "paypal"
 
     ORIGEN_CHOICES = [
         (ORIGEN_DESCONOCIDO, "Desconocido"),
         (ORIGEN_GRATUITO, "Gratuito"),
         (ORIGEN_WEBPAY, "Webpay"),
+        (ORIGEN_PAYPAL, "PayPal"),
     ]
 
     origen_adquisicion = models.CharField(
@@ -200,6 +204,15 @@ class HistorialCompra(models.Model):
         choices=ORIGEN_CHOICES,
         default=ORIGEN_DESCONOCIDO,
         editable=False,
+    )
+
+    payment_attempt = models.ForeignKey(
+        "PaymentAttempt",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="commercial_purchases",
     )
 
     usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT)
@@ -210,6 +223,25 @@ class HistorialCompra(models.Model):
         return f'{self.usuario.user.username} - {self.track.nombre_track}'
 
     class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        origen_adquisicion="paypal",
+                        payment_attempt__isnull=False,
+                    )
+                    | (
+                        ~models.Q(origen_adquisicion="paypal")
+                        & models.Q(payment_attempt__isnull=True)
+                    )
+                ),
+                name="purchase_paypal_origin_valid",
+            ),
+            models.UniqueConstraint(
+                fields=["payment_attempt", "track"],
+                name="purchase_attempt_track_unique",
+            ),
+        ]
         verbose_name_plural = 'Historial de compras'
 
 class Carrito(models.Model):
@@ -352,7 +384,18 @@ class Licencia(models.Model):
     transaccion = models.ForeignKey(
         WebpayTransaction,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="licencias",
+    )
+
+    payment_attempt = models.ForeignKey(
+        "PaymentAttempt",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="licenses",
     )
 
     buy_order = models.CharField(
@@ -376,6 +419,23 @@ class Licencia(models.Model):
         editable=False,
     )
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        transaccion__isnull=False,
+                        payment_attempt__isnull=True,
+                    )
+                    | models.Q(
+                        transaccion__isnull=True,
+                        payment_attempt__isnull=False,
+                    )
+                ),
+                name="license_exactly_one_payment_origin",
+            ),
+        ]
+
     def __str__(self):
         return self.license_code
 
@@ -390,6 +450,23 @@ class HistorialVenta(models.Model):
     precio = models.DecimalField(max_digits=10, decimal_places=2)
     track = models.ForeignKey(Track, on_delete=models.CASCADE)
     fecha_venta = models.DateTimeField(auto_now_add=True)
+
+    payment_attempt = models.ForeignKey(
+        "PaymentAttempt",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="commercial_sales",
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment_attempt", "track"],
+                name="sale_attempt_track_unique",
+            ),
+        ]
 
     def __str__(self):
         comprador = self.comprador.username if self.comprador_id else 'Usuario eliminado'
@@ -454,6 +531,13 @@ class SubscriptionReport(models.Model):
         WebpayTransaction,
         on_delete=models.PROTECT,
         related_name="subscription_reports",
+        null=True, blank=True,
+    )
+
+    payment_order = models.ForeignKey(
+        "PaymentOrder", on_delete=models.PROTECT,
+        null=True, blank=True, editable=False,
+        related_name="subscription_reports",
     )
 
     reason = models.CharField(
@@ -506,6 +590,13 @@ class SubscriptionReport(models.Model):
         ordering = ["-created_at", "-pk"]
 
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(payment__isnull=False, payment_order__isnull=True)
+                    | models.Q(payment__isnull=True, payment_order__isnull=False)
+                ),
+                name="subscription_report_one_payment_origin",
+            ),
             models.UniqueConstraint(
                 fields=["artist", "subscription"],
                 condition=models.Q(
@@ -947,3 +1038,387 @@ class SubscriptionFinePayment(models.Model):
 
     def __str__(self):
         return f"Pago de penalizacion #{self.pk}"
+
+class PaymentOrder(models.Model):
+    """Provider-neutral order for new checkout flows; no provider call here."""
+
+    class Kind(models.TextChoices):
+        CART = "CART", "Carrito"
+        SUBSCRIPTION = "SUBSCRIPTION", "Suscripcion"
+
+    class Status(models.TextChoices):
+        OPEN = "OPEN", "Abierto"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "En revision"
+        CANCELLED = "CANCELLED", "Cancelado"
+        TEST_COMPLETED = "TEST_COMPLETED", "Prueba completada"
+        FULFILLED = "FULFILLED", "Entregado"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    buyer = models.ForeignKey(User, on_delete=models.PROTECT, related_name="payment_orders")
+    kind = models.CharField(max_length=12, choices=Kind.choices, editable=False)
+    amount_clp = models.PositiveBigIntegerField(editable=False)
+    currency = models.CharField(max_length=3, default="CLP", editable=False)
+    subscription = models.ForeignKey(Suscripcion, on_delete=models.PROTECT, null=True,
+                                     blank=True, related_name="payment_orders")
+    cart_snapshot = models.JSONField(default=list, blank=True, editable=False)
+    subscription_snapshot = models.JSONField(default=dict, blank=True, editable=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    commercial_fulfilled_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+    )
+    commercial_fulfilled_attempt = models.OneToOneField(
+        "PaymentAttempt",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="commercial_fulfilled_order",
+    )
+    sandbox_completed_at = models.DateTimeField(
+        null=True, blank=True, editable=False,
+    )
+    sandbox_completed_attempt = models.OneToOneField(
+        "PaymentAttempt",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="sandbox_completed_order",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount_clp__gte=1, amount_clp__lte=99999999),
+                                   name="payment_order_amount_clp_valid"),
+            models.CheckConstraint(condition=models.Q(currency="CLP"), name="payment_order_currency_clp"),
+            models.CheckConstraint(condition=models.Q(status__in=["OPEN", "REVIEW_REQUIRED", "CANCELLED", "TEST_COMPLETED", "FULFILLED"]),
+                                   name="payment_order_status_valid"),
+            models.CheckConstraint(condition=(
+                models.Q(kind="CART", subscription__isnull=True, subscription_snapshot={})
+                & ~models.Q(cart_snapshot=[])
+                | models.Q(kind="SUBSCRIPTION", subscription__isnull=False, cart_snapshot=[])
+                & ~models.Q(subscription_snapshot={})
+            ), name="payment_order_kind_snapshot_valid"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status="TEST_COMPLETED",
+                        sandbox_completed_at__isnull=False,
+                        sandbox_completed_attempt__isnull=False,
+                    )
+                    | (
+                        ~models.Q(status="TEST_COMPLETED")
+                        & models.Q(
+                            sandbox_completed_at__isnull=True,
+                            sandbox_completed_attempt__isnull=True,
+                        )
+                    )
+                ),
+                name="payment_order_sandbox_completion_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status="FULFILLED",
+                        kind__in=["CART", "SUBSCRIPTION"],
+                        commercial_fulfilled_at__isnull=False,
+                        commercial_fulfilled_attempt__isnull=False,
+                    )
+                    | (
+                        ~models.Q(status="FULFILLED")
+                        & models.Q(
+                            commercial_fulfilled_at__isnull=True,
+                            commercial_fulfilled_attempt__isnull=True,
+                        )
+                    )
+                ),
+                name="payment_order_commercial_fulfillment_valid",
+            ),
+            models.UniqueConstraint(fields=["buyer"], condition=models.Q(status__in=["OPEN", "REVIEW_REQUIRED"]),
+                                    name="payment_order_one_open_per_buyer"),
+        ]
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+
+        if type(self.amount_clp) is not int or not 1 <= self.amount_clp <= 99999999 or self.currency != "CLP":
+            raise ValidationError("Importe original CLP invalido.")
+        if self.kind == self.Kind.CART:
+            if self.subscription_id is not None or self.subscription_snapshot != {}:
+                raise ValidationError("Pedido de carrito inconsistente.")
+            rows = self.cart_snapshot
+            if not isinstance(rows, list) or not rows:
+                raise ValidationError("Carrito vacio o invalido.")
+            ids, tracks, total = set(), set(), 0
+            for row in rows:
+                if (not isinstance(row, dict) or set(row) != {"venta_id", "track_id", "precio", "iva"}
+                    or any(type(v) is not int for v in row.values())
+                    or not 1 <= row["venta_id"] <= 9223372036854775807
+                    or not 1 <= row["track_id"] <= 9223372036854775807
+                    or row["precio"] < 0 or row["iva"] < 0
+                    or row["venta_id"] in ids or row["track_id"] in tracks):
+                    raise ValidationError("Detalle de carrito invalido o duplicado.")
+                ids.add(row["venta_id"])
+                tracks.add(row["track_id"])
+                total += row["precio"] + row["iva"]
+            if total != self.amount_clp:
+                raise ValidationError("Importe no coincide con el carrito.")
+        elif self.kind == self.Kind.SUBSCRIPTION:
+            data = self.subscription_snapshot
+            required = {"detalle", "descripcion", "beneficios", "precio", "duracion_cantidad", "duracion_unidad"}
+            optional = {"penalty_policy", "artist_policy_acceptance"}
+            if (self.subscription_id is None or self.cart_snapshot != [] or not isinstance(data, dict)
+                or not required <= set(data) or not set(data) <= required | optional
+                or bool("penalty_policy" in data) != bool("artist_policy_acceptance" in data)
+                or not isinstance(data["detalle"], str) or not data["detalle"].strip()
+                or not isinstance(data["descripcion"], str) or not isinstance(data["beneficios"], list)
+                or type(data["precio"]) is not int or data["precio"] != self.amount_clp
+                or type(data["duracion_cantidad"]) is not int):
+                raise ValidationError("Condiciones originales de suscripcion invalidas.")
+            from .subscription_plans import validate_plan_duration
+            try:
+                validate_plan_duration(data["duracion_cantidad"], data["duracion_unidad"])
+            except (ValueError, TypeError) as exc:
+                raise ValidationError("Duracion de suscripcion invalida.") from exc
+        else:
+            raise ValidationError("Tipo de pedido invalido.")
+
+    def __str__(self):
+        return str(self.public_id)
+
+class PaymentAttempt(models.Model):
+    """Reserved attempt for an alternate provider. No network calls or delivery."""
+
+    class Provider(models.TextChoices):
+        PAYPAL = "PAYPAL", "PayPal"
+        MERCADO_PAGO = "MERCADO_PAGO", "Mercado Pago"
+        CRYPTO = "CRYPTO", "Criptomonedas"
+
+    class Environment(models.TextChoices):
+        TEST = "TEST", "Prueba"
+        LIVE = "LIVE", "Produccion"
+
+    class Status(models.TextChoices):
+        STARTING = "STARTING", "Iniciando"
+        PENDING = "PENDING", "Pendiente"
+        REVIEW_REQUIRED = "REVIEW_REQUIRED", "En revision"
+        CAPTURED = "CAPTURED", "Capturado"
+        CANCELLED = "CANCELLED", "Cancelado"
+
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(PaymentOrder, on_delete=models.PROTECT, related_name="attempts")
+    provider = models.CharField(max_length=16, choices=Provider.choices, editable=False)
+    environment = models.CharField(max_length=4, choices=Environment.choices, editable=False)
+    merchant_fingerprint = models.CharField(max_length=64, editable=False)
+    currency = models.CharField(max_length=3, editable=False)
+    amount_minor = models.PositiveBigIntegerField(editable=False)
+    exchange_rate_clp_per_usd = models.DecimalField(
+        max_digits=12,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        editable=False,
+    )
+    provider_reference = models.CharField(max_length=255, null=True, blank=True, editable=False)
+    capture_reference = models.CharField(max_length=64, null=True, blank=True, editable=False)
+    capture_verified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.STARTING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(environment__in=["TEST", "LIVE"], merchant_fingerprint__regex=r"^[0-9a-f]{64}$"), name="payment_attempt_origin_valid"),
+            models.CheckConstraint(condition=(models.Q(provider="MERCADO_PAGO", currency="CLP") | models.Q(provider__in=["PAYPAL", "CRYPTO"], currency="USD")), name="payment_attempt_provider_currency"),
+            models.CheckConstraint(condition=models.Q(amount_minor__gte=1, amount_minor__lte=999999999999), name="payment_attempt_amount_valid"),
+            models.CheckConstraint(condition=models.Q(status__in=["STARTING", "PENDING", "REVIEW_REQUIRED", "CAPTURED", "CANCELLED"]), name="payment_attempt_status_valid"),
+            models.CheckConstraint(condition=(models.Q(provider_reference__isnull=True) | ~models.Q(provider_reference="")), name="payment_attempt_reference_nonempty"),
+            models.CheckConstraint(condition=(~models.Q(status="PENDING") | models.Q(provider_reference__isnull=False)), name="payment_attempt_pending_reference"),
+            models.UniqueConstraint(fields=["order"], condition=models.Q(status__in=["STARTING", "PENDING", "REVIEW_REQUIRED", "CAPTURED"]), name="payment_attempt_one_open_per_order"),
+            models.CheckConstraint(condition=(models.Q(status="CAPTURED", provider_reference__isnull=False, capture_reference__regex=r"^[A-Za-z0-9_-]{1,64}$", capture_reference__isnull=False, capture_verified_at__isnull=False) | (~models.Q(status="CAPTURED") & models.Q(capture_reference__isnull=True, capture_verified_at__isnull=True))), name="payment_attempt_capture_evidence"),
+            models.UniqueConstraint(fields=["provider", "environment", "capture_reference"], condition=models.Q(capture_reference__isnull=False), name="payment_attempt_unique_capture"),
+            models.UniqueConstraint(fields=["provider", "environment", "merchant_fingerprint", "provider_reference"], condition=models.Q(provider_reference__isnull=False), name="payment_attempt_unique_reference"),
+        ]
+
+    def clean(self):
+        super().clean()
+        from django.core.exceptions import ValidationError
+        if type(self.amount_minor) is not int or not 1 <= self.amount_minor <= 999999999999:
+            raise ValidationError("Importe de proveedor invalido.")
+        if self.provider == self.Provider.MERCADO_PAGO and self.order_id and self.amount_minor != self.order.amount_clp:
+            raise ValidationError("El importe CLP no coincide con la orden.")
+
+    def __str__(self):
+        return str(self.public_id)
+
+class SubscriptionPaymentContract(models.Model):
+    """Prepared contract; not an activated membership or payment receipt."""
+    id = models.BigAutoField(primary_key=True)
+    order = models.OneToOneField(
+        PaymentOrder, on_delete=models.PROTECT,
+        related_name="prepared_subscription_contract", editable=False,
+    )
+    attempt = models.OneToOneField(
+        PaymentAttempt, on_delete=models.PROTECT,
+        related_name="prepared_subscription_contract", editable=False,
+    )
+    prepared_at = models.DateTimeField(editable=False)
+
+
+class PayPalSubscriptionBreachObligation(models.Model):
+    """Immutable pending obligation; does not authorize a money movement."""
+    id = models.BigAutoField(primary_key=True)
+    report = models.OneToOneField(SubscriptionReport, on_delete=models.PROTECT,
+                                  related_name="paypal_breach_obligation", editable=False)
+    order = models.OneToOneField(PaymentOrder, on_delete=models.PROTECT,
+                                 related_name="paypal_breach_obligation", editable=False)
+    approved_by = models.ForeignKey(User, on_delete=models.PROTECT,
+                                    related_name="paypal_breach_obligations", editable=False)
+    policy_reference = models.CharField(max_length=160, editable=False)
+    fine_amount_clp = models.PositiveBigIntegerField(editable=False)
+    refund_amount_clp = models.PositiveBigIntegerField(editable=False)
+    refund_amount_minor = models.PositiveBigIntegerField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(
+            fine_amount_clp__gte=1, fine_amount_clp__lte=99999999,
+            refund_amount_clp__gte=1, refund_amount_clp__lte=99999999,
+            refund_amount_minor__gte=1, refund_amount_minor__lte=999999999999),
+            name="paypal_breach_obligation_amounts_valid")]
+
+
+class PayPalSubscriptionRefundAttempt(models.Model):
+    """Immutable reservation only; not a provider refund or confirmation."""
+    id = models.BigAutoField(primary_key=True)
+    obligation = models.OneToOneField(
+        PayPalSubscriptionBreachObligation, on_delete=models.PROTECT,
+        related_name="refund_attempt", editable=False,
+    )
+    capture = models.OneToOneField(
+        PaymentAttempt, on_delete=models.PROTECT,
+        related_name="subscription_refund_attempt", editable=False,
+    )
+    request_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    reserved_by = models.ForeignKey(
+        User, on_delete=models.PROTECT,
+        related_name="reserved_paypal_subscription_refunds", editable=False,
+    )
+    amount_minor = models.PositiveBigIntegerField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(amount_minor__gte=1, amount_minor__lte=999999999999),
+            name="paypal_subscription_refund_amount_valid",
+        )]
+
+
+class PayPalSubscriptionRefundExecution(models.Model):
+    """One execution per immutable reservation; no automatic retry."""
+    id = models.BigAutoField(primary_key=True)
+    reservation = models.OneToOneField(
+        PayPalSubscriptionRefundAttempt, on_delete=models.PROTECT,
+        related_name="execution", editable=False,
+    )
+    status = models.CharField(max_length=20, default="PROCESSING", editable=False)
+    refund_reference = models.CharField(max_length=64, null=True, blank=True, unique=True, editable=False)
+    confirmed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(status__in=["PROCESSING", "REVIEW_REQUIRED"], confirmed_at__isnull=True)
+                       | models.Q(status="CONFIRMED", confirmed_at__isnull=False, refund_reference__isnull=False)),
+            name="paypal_refund_execution_state_valid",
+        )]
+
+
+class PayPalSubscriptionFineReservation(models.Model):
+    """Producer's explicit local reservation; no charge or settlement evidence."""
+    id = models.BigAutoField(primary_key=True)
+    obligation = models.OneToOneField(
+        PayPalSubscriptionBreachObligation, on_delete=models.PROTECT,
+        related_name="fine_reservation", editable=False,
+    )
+    payer = models.ForeignKey(User, on_delete=models.PROTECT,
+                              related_name="paypal_subscription_fine_reservations", editable=False)
+    request_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    amount_clp = models.PositiveBigIntegerField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=models.Q(amount_clp__gte=1, amount_clp__lte=99999999),
+            name="paypal_fine_reservation_amount_valid",
+        )]
+
+
+class PayPalSubscriptionFinePaymentIntent(models.Model):
+    """Immutable accepted quote, not a provider order or payment confirmation."""
+    id = models.BigAutoField(primary_key=True)
+    reservation = models.OneToOneField(
+        PayPalSubscriptionFineReservation, on_delete=models.PROTECT,
+        related_name="payment_intent", editable=False,
+    )
+    amount_clp = models.PositiveBigIntegerField(editable=False)
+    amount_minor = models.PositiveBigIntegerField(editable=False)
+    currency = models.CharField(max_length=3, default="USD", editable=False)
+    rate_clp_per_usd = models.DecimalField(max_digits=12, decimal_places=6, editable=False)
+    accepted_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount_clp__gte=1, amount_clp__lte=99999999),
+                                   name="paypal_fine_intent_clp_valid"),
+            models.CheckConstraint(condition=models.Q(amount_minor__gte=1, amount_minor__lte=999999999999),
+                                   name="paypal_fine_intent_usd_valid"),
+            models.CheckConstraint(condition=models.Q(currency="USD", rate_clp_per_usd__gte=1,
+                                                      rate_clp_per_usd__lte=100000),
+                                   name="paypal_fine_intent_currency_rate"),
+        ]
+
+
+class PayPalSubscriptionFineOrder(models.Model):
+    """One provider creation attempt for accepted fine terms; not payment evidence."""
+    id = models.BigAutoField(primary_key=True)
+    intent = models.OneToOneField(
+        PayPalSubscriptionFinePaymentIntent, on_delete=models.PROTECT,
+        related_name="provider_order", editable=False,
+    )
+    status = models.CharField(max_length=20, default="STARTING", editable=False)
+    provider_reference = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(status__in=["STARTING", "REVIEW_REQUIRED"], provider_reference__isnull=True)
+                       | models.Q(status="PENDING", provider_reference__regex=r"^[A-Za-z0-9_-]{1,64}$", provider_reference__isnull=False)),
+            name="paypal_fine_order_state_valid",
+        )]
+
+
+class PayPalSubscriptionFineCapture(models.Model):
+    """Single capture claim and verified evidence, separate from the original order."""
+    id = models.BigAutoField(primary_key=True)
+    order = models.OneToOneField(
+        PayPalSubscriptionFineOrder, on_delete=models.PROTECT,
+        related_name="capture_execution", editable=False,
+    )
+    status = models.CharField(max_length=20, default="PROCESSING", editable=False)
+    capture_reference = models.CharField(max_length=64, unique=True, null=True, blank=True, editable=False)
+    verified_at = models.DateTimeField(null=True, blank=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(status__in=["PROCESSING", "REVIEW_REQUIRED"], capture_reference__isnull=True, verified_at__isnull=True)
+                       | models.Q(status="CONFIRMED", capture_reference__isnull=False, capture_reference__regex=r"^[A-Za-z0-9_-]{1,64}$", verified_at__isnull=False)),
+            name="paypal_fine_capture_state_valid",
+        )]

@@ -83,6 +83,12 @@ def create_pending_webpay_order(
         # Serializa solicitudes de inicio del mismo usuario.
         get_user_model().objects.select_for_update().get(pk=user.pk)
 
+        from .payment_checkout_conflicts import CheckoutConflict, require_no_open_payment_order
+        try:
+            require_no_open_payment_order(user.pk)
+        except CheckoutConflict as error:
+            raise PaymentStartBlocked(str(error)) from error
+
         pendientes = WebpayTransaction.objects.filter(
             user_id=user.pk,
             status=WebpayTransaction.ESTADO_PENDIENTE,

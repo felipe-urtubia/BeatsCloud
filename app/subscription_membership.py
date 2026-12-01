@@ -2,8 +2,9 @@ from calendar import monthrange
 from datetime import timedelta
 
 from django.utils import timezone
+from django.db.models import F
 
-from .models import WebpayTransaction, SubscriptionBreachResolution
+from .models import WebpayTransaction, SubscriptionBreachResolution, PaymentOrder, PayPalSubscriptionRefundExecution
 from .subscription_plans import validate_plan_duration
 
 
@@ -88,6 +89,9 @@ def subscription_periods(user_id, now=None):
             "amount_clp": str(payment.amount),
         }
 
+    for plan_id, period in _paypal_subscription_periods(user_id, now).items():
+        if plan_id not in periods or period["starts_at"] > periods[plan_id]["starts_at"]:
+            periods[plan_id] = period
     return periods
 
 
@@ -111,5 +115,60 @@ def has_active_subscription(user_id, plan_id, now=None):
         .first()
     )
 
+    alternate = _paypal_subscription_periods(user_id, now, plan_id).get(plan_id)
+    if alternate is not None and (payment is None or alternate["starts_at"] > payment.fulfilled_at):
+        return alternate["active"]
     return (payment is not None and now < payment_expiry(payment)
             and not is_subscription_refunded(payment, now))
+
+
+def _paypal_subscription_periods(user_id, now, plan_id=None):
+    orders = PaymentOrder.objects.filter(
+        buyer_id=user_id, kind="SUBSCRIPTION", status="FULFILLED",
+        subscription__isnull=False, commercial_fulfilled_at__lte=now,
+        commercial_fulfilled_attempt__provider="PAYPAL",
+        commercial_fulfilled_attempt__environment="LIVE",
+        commercial_fulfilled_attempt__status="CAPTURED",
+        prepared_subscription_contract__attempt_id=F("commercial_fulfilled_attempt_id"),
+        prepared_subscription_contract__prepared_at__lte=F("commercial_fulfilled_at"),
+    )
+    if plan_id is not None:
+        orders = orders.filter(subscription_id=plan_id)
+    periods = {}
+    for order in orders.order_by("subscription_id", "-commercial_fulfilled_at", "-pk"):
+        if order.subscription_id in periods:
+            continue
+        snapshot = order.subscription_snapshot
+        start = order.commercial_fulfilled_at
+        expiry = calculate_subscription_expiry(start, snapshot["duracion_cantidad"], snapshot["duracion_unidad"])
+        periods[order.subscription_id] = {
+            "starts_at": start, "expires_at": expiry, "active": now < expiry and paypal_refund_confirmed_at(order, now) is None,
+            "duration_count": snapshot["duracion_cantidad"],
+            "duration_unit": snapshot["duracion_unidad"],
+            "contract": snapshot, "amount_clp": str(order.amount_clp),
+        }
+    return periods
+
+
+def paypal_refund_confirmed_at(order, now=None):
+    """Read persisted full-refund evidence for this exact subscription order."""
+    now = now if now is not None else timezone.now()
+    if (order.kind != "SUBSCRIPTION" or order.status != "FULFILLED"
+            or order.commercial_fulfilled_attempt_id is None
+            or order.commercial_fulfilled_at is None):
+        return None
+    return PayPalSubscriptionRefundExecution.objects.filter(
+        reservation__obligation__order_id=order.pk,
+        reservation__capture_id=order.commercial_fulfilled_attempt_id,
+        reservation__capture__order_id=order.pk,
+        reservation__capture__provider="PAYPAL",
+        reservation__capture__environment="LIVE",
+        reservation__capture__currency="USD",
+        reservation__capture__status="CAPTURED",
+        reservation__amount_minor=F("reservation__capture__amount_minor"),
+        reservation__obligation__refund_amount_minor=F("reservation__amount_minor"),
+        reservation__obligation__refund_amount_clp=order.amount_clp,
+        status="CONFIRMED", refund_reference__isnull=False,
+        confirmed_at__gte=order.commercial_fulfilled_at,
+        confirmed_at__lte=now,
+    ).exclude(refund_reference="").values_list("confirmed_at", flat=True).first()

@@ -6516,3 +6516,79 @@ en PostgreSQL de produccion, segun los logs de Render.
 Estado: implementacion tecnica desplegada y validada
 mediante simulaciones y comprobaciones de produccion.
 Activacion y validacion comercial real pendientes.
+
+<!-- DDPB-90-20261201-8B-BEGIN -->
+## 2026-12-01 — DDPB-90: métodos de pago (integración PayPal)
+
+**Estado de este corte:** desarrollo e integración local aprobados mediante pruebas; pendiente integración Git, despliegue y habilitación comercial. Rama `feat/ddpb90-metodos-pago`, commit base `fa76876`.
+
+### Alcance y decisiones técnicas
+
+- Se incorpora una arquitectura multiproveedor con `PaymentOrder` y `PaymentAttempt`, distinguiendo proveedor, entorno TEST/LIVE, moneda, referencias y estados persistentes. La orden contiene los términos originales de la compra o suscripción; los montos son calculados y verificados por el servidor.
+- PayPal se integra de manera separada de Webpay, que conserva su flujo y contratos previos. Mercado Pago y criptomonedas no se acreditan como integraciones operativas por este registro.
+- El flujo Sandbox de PayPal fue comprobado con una orden de prueba aislada de USD 1, aprobación y captura, sin dinero real ni entrega comercial. Se separó la finalización TEST de las compras comerciales LIVE.
+- Se adoptó conversión CLP/USD con tasa configurada en servidor, cotización firmada de 300 segundos, redondeo a centavos y persistencia de la tasa aceptada. No se presenta esa tasa como cotización bancaria en tiempo real.
+- Se añadieron reservas transaccionales previas a las solicitudes externas, restricciones de propiedad e idempotencia, bloqueo de operaciones cruzadas con Webpay, verificación de importe, moneda, comerciante, orden y captura, y recuperación de resultados inciertos sin repetir automáticamente el cargo.
+
+### Backend y persistencia (bloques 5, 6B, 6C, 6D y 6E)
+
+- Cliente Sandbox, cotización, creación, confirmación y recuperación; rutas protegidas y finalización TEST sin otorgar compras, licencias ni suscripciones reales.
+- Historiales comerciales de compra y venta vinculados al intento de pago; licencias PayPal verificables mediante HMAC en servidor, con origen diferenciado de Webpay y protección de evidencia inmutable.
+- Entrega comercial transaccional de carrito: comprobación de captura LIVE, registro de compras/ventas, emisión de licencias y retiro de elementos del carrito. Pruebas de concurrencia, reintentos y rollback.
+- Suscripciones: conservación de condiciones originales, persistencia de contrato, activación única, vencimiento calendario, comprobantes privados y reconocimiento de devoluciones confirmadas sin invalidar renovaciones posteriores.
+- Reportes de incumplimiento y descargos multiproveedor, decisión administrativa, obligaciones económicas y evidencia original de la política aceptada.
+- Devoluciones PayPal: reserva, procesamiento, adaptador LIVE, consulta de evidencia, conciliación de solo lectura y actualización de vigencia tras devolución confirmada.
+- Multas PayPal: reserva, cotización, aceptación persistente, orden, captura, adaptador LIVE, comprobantes, consulta privada de estado y conciliación. Acciones limitadas al productor responsable; devoluciones limitadas a superadministración.
+- Configuración LIVE independiente de Sandbox; credenciales y callbacks HTTPS separados, indicadores deshabilitados por defecto. Cliente comercial con validación de referencias, comerciante, importes y aprobación. Orquestador persiste el intento antes de operar y confirma antes de la entrega.
+- API comercial LIVE separada de Sandbox: disponibilidad, reserva, estado, cancelación sin inicio, cotización, inicio, confirmación/entrega y recuperación. API económica: operaciones de multas y devoluciones, más consulta de estado de multa; autenticación, control de roles, CSRF y validación de datos. Historiales privados disponibles para lectura aunque los pagos estén deshabilitados.
+
+### Migraciones incorporadas
+
+| Migración | Finalidad |
+| --- | --- |
+| 0050–0052 | Órdenes, intentos multiproveedor y evidencia de captura PayPal |
+| 0053–0055 | Finalización Sandbox, integridad TEST e inmutabilidad de evidencia |
+| 0056–0059 | Historial comercial, licencias, entrega de carrito y tasa CLP/USD |
+| 0060–0062 | Persistencia contractual, activación y origen multiproveedor de reportes |
+| 0063–0065 | Obligaciones, reserva y ejecución de devoluciones |
+| 0066–0069 | Reserva, intención de pago, orden y captura de multas |
+
+Las 20 migraciones (0050 a 0069) se aplicaron en bases temporales de pruebas PostgreSQL. `makemigrations --check --dry-run` no detectó cambios pendientes. No se aplicaron a la base principal en estos bloques.
+
+### Frontend React (bloques 7A y 7B)
+
+- 7A.1: consulta de disponibilidad LIVE de solo lectura, con cierre seguro ante errores, respuestas inválidas, Sandbox o ausencia de autorización.
+- 7A.2 y 7A.2.1: aviso visual en carrito y confirmación de suscripción, conservando Webpay. Corrección de transporte Unicode PowerShell/Python; compilación TypeScript y Vite aprobadas.
+- 7A.3: reserva, cotización USD, aceptación explícita, redirección validada, referencia local de orden por cuenta, confirmación manual y recuperación. Vinculación de cuenta activa y bloqueo de nuevos intentos ante estado incierto.
+- 7B.1: historial de suscripciones PayPal para comprador, comprobantes de suscripción, estados económicos en perfiles y comprobantes de multas/devoluciones según rol; separación de Webpay y validación de identidad, moneda, estado e importe. Los comprobantes internos no certifican liquidación bancaria ni sustituyen documentos tributarios.
+- 7B.2: gestión de multas en perfil del productor, estado persistido en servidor, cotización y aceptación, inicio y confirmación explícitos, conciliación y comprobantes. No depende del almacenamiento del navegador para recuperar la multa.
+
+### Validación final (8A y 8B)
+
+| Suite / control | Resultado |
+| --- | --- |
+| Django (app y beatcloud) | 1688/1688, 0 fallos; 773.483 s |
+| Node / React | 166/166, 0 fallos |
+| Navegador Microsoft Edge / Playwright | 16/16, 0 fallos |
+| Total de pruebas de las suites finales | **1870/1870** |
+| TypeScript (`npm run lint`) | Aprobado |
+| Vite (`npm run build`) | Aprobado; 1968 módulos |
+| Django system check | 0 incidencias |
+| Inventario de cambios antes de documentación | 126 archivos |
+| Configuración local | 26 campos PayPal, 13 indicadores en false |
+
+- 8A: PostgreSQL local, base temporal `test_ddpb90_8a_ff34cb685fea`, HTTP externo bloqueado, credenciales simuladas, eliminación de la base temporal. Regresiones Webpay, seguridad, concurrencia, contratos y licencias incluidas en la suite integral. Los mensajes de rechazo y errores simulados no provocaron fallos de prueba.
+- 8B: retorno Webpay 8/8 (aprobado con carrito vacío y retiro selectivo, rechazo, cancelación, abandono, revisión, URL manipulada y comprobante ajeno); cambio de cuenta 4/4; PayPal 4/4 (deshabilitado, rechazo Sandbox, cotización/cancelación y recuperación). Navegador real con API simulada, sin base de datos ni pagos. No se ejecutó el inicio/captura PayPal real en el navegador.
+- Los 126 archivos y `.env` conservaron su contenido durante 8A y 8B; `.env` permanece ignorado por Git. No se registran valores de credenciales, tokens o secretos en esta documentación.
+- Evidencia: salidas locales de los bloques y scripts `DDPB90-8A-Pruebas-Integrales.ps1` y `DDPB90-8B-Navegador-Aislado.ps1`. Los resultados anteriores son los informados en las ejecuciones del usuario; no se suman las pruebas parciales para evitar duplicidades.
+
+### Pendientes y límites de la validación
+
+- Revisar y registrar los cambios en Git, integrar a `main`, respaldar la base antes de migraciones de producción y comprobar despliegues Render/Vercel con PayPal deshabilitado.
+- No existe evidencia de una compra LIVE real, devolución LIVE real, multa LIVE real, liquidación bancaria ni pago a productores por PayPal. Las operaciones LIVE aprobadas en pruebas usan respuestas simuladas. La prueba Sandbox no demuestra operación comercial real.
+- Mantener los indicadores en false hasta configurar y validar credenciales comerciales, cuenta receptora, tasa, callbacks, tratamiento de estados inciertos y procedimiento operativo de conciliación. Los intentos sin referencia de proveedor pueden requerir intervención manual. No repetir un cargo incierto.
+- El historial PayPal de suscripciones recibidas por el productor y una interfaz administrativa dedicada a devoluciones PayPal no se certifican en este corte; existen servicios y rutas privadas para devoluciones. Revisar la exposición de compras, ventas y licencias PayPal en las consultas comunes y la vigencia efectiva de membresías antes de habilitar LIVE.
+- No se acredita integración activa de otros proveedores ni una auditoría de seguridad externa. El estado de cierre Jira debe reflejar estos límites y los criterios de aceptación reales de DDPB-90.
+
+**Resultado del corte:** integración local validada, PayPal LIVE deshabilitado, sin cobros reales, sin migraciones a la base principal, sin commit ni push al finalizar 8B.
+<!-- DDPB-90-20261201-8B-END -->

@@ -1,6 +1,9 @@
 import { TrackCover } from './TrackCover';
 import { DjangoApi } from '../api/django.service';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
+import { PayPalAvailabilityNotice } from './PayPalAvailabilityNotice';
+import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalCheckout73';
+import { hasJournal } from '../paypalCheckout73.mjs';
 import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { getResourceBadgeInfo } from '../utils/resourceHelpers';
@@ -19,7 +22,9 @@ export const CartPage: React.FC<CartPageProps> = ({
   onNavigateCatalog,
   onOpenTrackDetail,
 }) => {
-  const { cart, removeFromCart, clearCart, checkoutCart, configuredMode, currentUser } = useApp();
+  const { cart, removeFromCart, clearCart, checkoutCart, configuredMode, currentUser, isSwitchingAccount } = useApp();
+  const paypalOwnerId = configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'artista' && currentUser.hasProfile === true ? currentUser.id : null;
+  const paypalJournal = usePayPalJournal(paypalOwnerId);
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -172,7 +177,7 @@ export const CartPage: React.FC<CartPageProps> = ({
   }, [cart.length]);
 
   const handleStartCheckout = async () => {
-    if (isProcessing) return;
+    if (isProcessing || (paypalOwnerId && hasJournal(paypalOwnerId))) return;
 
     if (configuredMode === 'hybrid' && !verifiedTotals) {
       setCheckoutError(
@@ -403,7 +408,7 @@ export const CartPage: React.FC<CartPageProps> = ({
                 Confirmar compra
               </h2>
               <p className="text-xs text-zinc-400 mt-2">
-                Revisa tu pedido antes de continuar a Webpay.
+                Revisa tu pedido y elige el medio de pago.
               </p>
             </div>
 
@@ -446,10 +451,13 @@ export const CartPage: React.FC<CartPageProps> = ({
             </div>
 
             <PaymentMethodsNotice />
+            <PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="cart">
+              {paypalOwnerId && <PayPalCheckoutPanel key={`${cartKey}:${total}`} owner={paypalOwnerId} kind="CART" amount={total} allowed={!isProcessing && !pendingTotals && total > 0} />}
+            </PayPalAvailabilityNotice>
 
             <p className="text-xs text-zinc-400">
               El monto definitivo se verifica al iniciar la orden.
-              La compra solo se registra tras validar el pago con Webpay.
+              La compra solo se registra tras validar el pago con el proveedor seleccionado.
             </p>
 
             {checkoutError && (
@@ -471,7 +479,7 @@ export const CartPage: React.FC<CartPageProps> = ({
 
               <button
                 type="button"
-                disabled={isProcessing || total <= 0}
+                disabled={isProcessing || total <= 0 || !!paypalJournal.entry}
                 onClick={handleStartCheckout}
                 className="rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black px-4 py-3 text-xs disabled:opacity-50"
               >

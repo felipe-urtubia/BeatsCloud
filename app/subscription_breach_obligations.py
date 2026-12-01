@@ -74,6 +74,8 @@ def register_breach_obligations(*, report_id, approver_id):
               .filter(pk=report_id).first())
     if report is None or actor.pk in (report.artist.user_id, report.producer.user_id):
         raise ValidationError("Reporte no disponible o conflicto de interes.")
+    if report.payment_order_id is not None:
+        raise ValidationError("Las obligaciones PayPal requieren su propio servicio economico.")
     decision = SubscriptionBreachDecision.objects.filter(report=report).first()
     if (report.status != SubscriptionReport.Status.RESOLVED or decision is None
         or decision.decided_by_id != report.reviewed_by_id or report.reviewed_at is None

@@ -218,3 +218,108 @@ urlpatterns += [
     path("api/subscription-fine-payments/confirm/", subscription_fine_confirm_api, name="api_subscription_fine_confirm"),
     path("api/subscription-fine-payments/recover/", subscription_fine_recover_api, name="api_subscription_fine_recover"),
 ]
+
+
+# DDPB-90: private development-only PayPal Sandbox API.
+from django.urls import path as _ddpb90_path
+from . import paypal_payments_api as _ddpb90_paypal
+
+urlpatterns += [
+    _ddpb90_path(
+        "api/payments/paypal/availability/",
+        _ddpb90_paypal.availability_api,
+        name="api_ddpb90_paypal_availability",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/orders/",
+        _ddpb90_paypal.reserve_order_api,
+        name="api_ddpb90_paypal_reserve",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/orders/<uuid:order_id>/",
+        _ddpb90_paypal.order_status_api,
+        name="api_ddpb90_paypal_status",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/orders/<uuid:order_id>/cancel/",
+        _ddpb90_paypal.cancel_order_api,
+        name="api_ddpb90_paypal_cancel",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/orders/<uuid:order_id>/quote/",
+        _ddpb90_paypal.quote_api,
+        name="api_ddpb90_paypal_quote",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/orders/<uuid:order_id>/start/",
+        _ddpb90_paypal.start_api,
+        name="api_ddpb90_paypal_start",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/attempts/<uuid:attempt_id>/confirm/",
+        _ddpb90_paypal.confirm_api,
+        name="api_ddpb90_paypal_confirm",
+    ),
+    _ddpb90_path(
+        "api/payments/paypal/attempts/<uuid:attempt_id>/recover/",
+        _ddpb90_paypal.recover_api,
+        name="api_ddpb90_paypal_recover",
+    ),
+]
+
+
+# DDPB-90: close a verified Sandbox order without delivery.
+urlpatterns += [
+    _ddpb90_path(
+        "api/payments/paypal/attempts/<uuid:attempt_id>/complete/",
+        _ddpb90_paypal.complete_api,
+        name="api_ddpb90_paypal_complete",
+    ),
+]
+
+# DDPB-90: private PayPal subscription records (read-only).
+from django.urls import path as _ddpb90_subscription_path
+from . import paypal_subscription_records_api as _ddpb90_subscription_records
+
+urlpatterns += [
+    _ddpb90_subscription_path(
+        "api/payments/paypal/subscriptions/history/",
+        _ddpb90_subscription_records.history_api,
+        name="api_ddpb90_paypal_subscription_history",
+    ),
+    _ddpb90_subscription_path(
+        "api/payments/paypal/subscriptions/<uuid:order_id>/receipt/",
+        _ddpb90_subscription_records.receipt_api,
+        name="api_ddpb90_paypal_subscription_receipt",
+    ),
+]
+
+# DDPB-90: private LIVE checkout routes; independent of Sandbox.
+from django.urls import path as _ddpb90_live_path
+from . import paypal_live_api as _ddpb90_live
+
+urlpatterns += [
+    _ddpb90_live_path("api/payments/paypal/live/availability/", _ddpb90_live.availability_api, name="api_ddpb90_live_availability"),
+    _ddpb90_live_path("api/payments/paypal/live/orders/", _ddpb90_live.reserve_api, name="api_ddpb90_live_reserve"),
+    _ddpb90_live_path("api/payments/paypal/live/orders/<uuid:order_id>/", _ddpb90_live.status_api, name="api_ddpb90_live_status"),
+    _ddpb90_live_path("api/payments/paypal/live/orders/<uuid:order_id>/cancel/", _ddpb90_live.cancel_api, name="api_ddpb90_live_cancel"),
+    _ddpb90_live_path("api/payments/paypal/live/orders/<uuid:order_id>/quote/", _ddpb90_live.quote_api, name="api_ddpb90_live_quote"),
+    _ddpb90_live_path("api/payments/paypal/live/orders/<uuid:order_id>/start/", _ddpb90_live.start_api, name="api_ddpb90_live_start"),
+    _ddpb90_live_path("api/payments/paypal/live/attempts/<uuid:attempt_id>/confirm/", _ddpb90_live.confirm_api, name="api_ddpb90_live_confirm"),
+    _ddpb90_live_path("api/payments/paypal/live/attempts/<uuid:attempt_id>/recover/", _ddpb90_live.recover_api, name="api_ddpb90_live_recover"),
+]
+
+# DDPB-90: private LIVE economic operation routes.
+from . import paypal_live_obligations_api as _ddpb90_economic
+
+urlpatterns += [
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/obligations/<int:obligation_id>/state/", _ddpb90_economic.fine_state_api, name="api_ddpb90_live_economic_fine_state"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/obligations/<int:obligation_id>/quote/", _ddpb90_economic.fine_quote_api, name="api_ddpb90_live_economic_fine_quote"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/reservations/<int:reservation_id>/accept/", _ddpb90_economic.fine_accept_api, name="api_ddpb90_live_economic_fine_accept"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/intents/<int:intent_id>/start/", _ddpb90_economic.fine_start_api, name="api_ddpb90_live_economic_fine_start"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/orders/<int:order_id>/confirm/", _ddpb90_economic.fine_confirm_api, name="api_ddpb90_live_economic_fine_confirm"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/fines/orders/<int:order_id>/recover/", _ddpb90_economic.fine_recover_api, name="api_ddpb90_live_economic_fine_recover"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/refunds/obligations/<int:obligation_id>/reserve/", _ddpb90_economic.refund_reserve_api, name="api_ddpb90_live_economic_refund_reserve"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/refunds/reservations/<int:reservation_id>/process/", _ddpb90_economic.refund_process_api, name="api_ddpb90_live_economic_refund_process"),
+    _ddpb90_live_path("api/payments/paypal/live/economics/refunds/reservations/<int:reservation_id>/recover/", _ddpb90_economic.refund_recover_api, name="api_ddpb90_live_economic_refund_recover"),
+]

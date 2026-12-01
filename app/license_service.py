@@ -171,6 +171,10 @@ def _signature(compra, orden, codigo, fecha, *, key):
 def verify_license(licencia):
     """Comprueba compra, orden y firma almacenada."""
 
+    if getattr(licencia, "payment_attempt_id", None) is not None:
+        from .paypal_license_service import verify_paypal_license
+        return verify_paypal_license(licencia)
+
     try:
         compra = licencia.compra
         orden = licencia.transaccion

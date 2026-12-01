@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.utils.html import format_html
 
 from .models import SubscriptionReport, SubscriptionReportDefense, SubscriptionBreachDecision
+from .subscription_report_origin import report_snapshot
 
 
 Status = SubscriptionReport.Status
@@ -201,7 +202,7 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
         from django.contrib import messages
         from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
         from django.template.response import TemplateResponse
-        from .subscription_breach_obligations import register_breach_obligations
+        from .paypal_subscription_breach_obligations import register_report_obligations
         ids = list(queryset.values_list("pk", flat=True)[:2])
         if len(ids) != 1 or not self.has_register_obligations_permission(request):
             self.message_user(request, "Selecciona exactamente un reporte autorizado.", level=messages.ERROR)
@@ -213,7 +214,7 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
                        "opts": self.model._meta}
             return TemplateResponse(request, "admin/subscription_obligations_confirm.html", context)
         try:
-            row, created = register_breach_obligations(report_id=ids[0], approver_id=request.user.pk)
+            row, created = register_report_obligations(report_id=ids[0], approver_id=request.user.pk)
         except ValidationError as exc:
             self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
         else:
@@ -414,7 +415,7 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
 
     def contract_details(self, obj):
 
-        snapshot = obj.payment.suscripcion_snapshot
+        snapshot = report_snapshot(obj)
 
         if not isinstance(snapshot, dict) or not snapshot:
 
@@ -453,6 +454,13 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
 
     def payment_details(self, obj):
 
+        if obj.payment_order_id is not None:
+            order = obj.payment_order
+            return format_html(
+                "PayPal | {} CLP | Estado: {} | Entrega: {} | ID interno: {}",
+                order.amount_clp, order.get_status_display(),
+                order.commercial_fulfilled_at or "No disponible", order.public_id,
+            )
         payment = obj.payment
 
         return format_html(

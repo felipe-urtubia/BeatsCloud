@@ -12,6 +12,8 @@ from django.views.decorators.http import require_http_methods
 
 from .models import SubscriptionReport, Usuario
 from .subscription_membership import valid_subscription_payments
+from .paypal_subscription_records_api import _orders as paypal_subscription_orders
+from .subscription_report_origin import report_snapshot, report_started_at
 
 
 OPEN_STATUSES = (
@@ -37,7 +39,8 @@ def _artist(user_id):
 
 
 def _serialize(report):
-    contract = report.payment.suscripcion_snapshot
+    contract = report_snapshot(report)
+    started_at = report_started_at(report)
 
     if not isinstance(contract, dict):
         contract = {}
@@ -64,8 +67,7 @@ def _serialize(report):
         "created_at": report.created_at.isoformat(),
         "updated_at": report.updated_at.isoformat(),
         "contract_started_at": (
-            report.payment.fulfilled_at.isoformat()
-            if report.payment.fulfilled_at else None
+            started_at.isoformat() if started_at else None
         ),
         "reviewed_at": (
             report.reviewed_at.isoformat()
@@ -119,7 +121,7 @@ def subscription_reports_api(request):
             .select_related(
                 "producer",
                 "subscription",
-                "payment",
+                "payment", "payment_order",
             )
         )
 
@@ -228,10 +230,11 @@ def subscription_reports_api(request):
                     403,
                 )
 
+            now = timezone.now()
             payment = (
                 valid_subscription_payments(
                     account.pk,
-                    timezone.now(),
+                    now,
                 )
                 .filter(
                     suscripcion_id=subscription_id,
@@ -248,13 +251,28 @@ def subscription_reports_api(request):
                 .first()
             )
 
-            if payment is None:
+            alternate = (
+                paypal_subscription_orders(account.pk, now)
+                .filter(subscription_id=subscription_id,
+                        subscription__user__tipo_usu=Usuario.PRODUCTOR)
+                .select_related("subscription__user")
+                .select_for_update(of=("self",))
+                .first()
+            )
+            if alternate is not None and (
+                payment is None or alternate.commercial_fulfilled_at > payment.fulfilled_at
+            ):
+                payment = None
+            else:
+                alternate = None
+
+            if payment is None and alternate is None:
                 return _error(
                     "No existe una contratacion autorizada.",
                     404,
                 )
 
-            subscription = payment.suscripcion
+            subscription = alternate.subscription if alternate is not None else payment.suscripcion
             producer = subscription.user
 
             if producer.pk == artist.pk:
@@ -277,6 +295,7 @@ def subscription_reports_api(request):
                 producer=producer,
                 subscription=subscription,
                 payment=payment,
+                payment_order=alternate,
                 reason=reason,
                 description=description,
             )

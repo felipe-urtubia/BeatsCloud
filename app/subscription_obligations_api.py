@@ -4,6 +4,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 from .models import Usuario, SubscriptionBreachResolution
+from .paypal_subscription_obligations_read import paypal_obligations_page
 
 @never_cache
 @vary_on_headers("Cookie", "X-Report-Owner")
@@ -18,13 +19,20 @@ def subscription_obligations_api(request):
         cuenta_cerrada_en__isnull=True).first()
     if profile is None or profile.tipo_usu not in (Usuario.ARTISTA, Usuario.PRODUCTOR):
         return JsonResponse({"detail": "Cuenta no habilitada."}, status=403)
+    provider = request.GET.get("provider", "webpay")
+    if provider not in ("webpay", "paypal") or len(request.GET.getlist("provider")) > 1:
+        return JsonResponse({"detail": "Proveedor invalido."}, status=400)
     raw = request.GET.get("page", "1")
-    if (set(request.GET) - {"page"} or len(request.GET.getlist("page")) > 1
+    if (set(request.GET) - {"page", "provider"} or len(request.GET.getlist("page")) > 1
             or not raw.isascii() or not raw.isdigit() or len(raw) > 4
             or not 1 <= int(raw) <= 1000):
         return JsonResponse({"detail": "Pagina invalida."}, status=400)
     page = int(raw)
     producer = profile.tipo_usu == Usuario.PRODUCTOR
+    if provider == "paypal":
+        result, has_more = paypal_obligations_page(profile=profile, producer=producer, page=page)
+        return JsonResponse({"owner_id": str(owner), "role": "producer" if producer else "artist",
+            "provider": "PAYPAL", "page": page, "has_more": has_more, "obligations": result})
     scope = {"report__producer_id" if producer else "report__artist_id": profile.pk}
     records = SubscriptionBreachResolution.objects.filter(**scope).select_related(
         "payment", "report").order_by("-created_at", "-pk")
