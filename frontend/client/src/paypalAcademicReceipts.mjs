@@ -30,3 +30,42 @@ export async function fetchAcademicPage(owner,page,producer,{signal,fetchImpl=gl
   requireOK(r.status===200&&!r.redirected&&/^application\/json(?:;|$)/i.test(r.headers.get('content-type')||''));
   const data=validateAcademicPage(await r.json(),owner,page,producer);signal?.throwIfAborted();return data;
 }
+
+
+export async function findAcademicReceipt(
+  owner, trackId, reference,
+  {signal,fetchImpl=globalThis.fetch}={}
+){
+  requireOK(pos(trackId));
+  requireOK(reference===undefined ||
+    (typeof reference==='string' &&
+      reference.startsWith('PP-TEST-') &&
+      uuid(reference.slice(8))));
+
+  const matches=[];
+
+  for(let page=1;page<=1000;page+=1){
+    const data=await fetchAcademicPage(
+      owner,page,false,{signal,fetchImpl}
+    );
+
+    signal?.throwIfAborted();
+    requireOK(data!==null);
+
+    matches.push(...data.purchases.filter(row=>
+      row.track_id===trackId &&
+      (!reference ||
+        row.document?.purchase_reference===reference)
+    ));
+
+    requireOK(matches.length<=1);
+
+    if(!data.has_more){
+      requireOK(matches.length===1 && !!matches[0].document);
+      signal?.throwIfAborted();
+      return matches[0];
+    }
+  }
+
+  throw new Error('Consulta incompleta.');
+}

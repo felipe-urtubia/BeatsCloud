@@ -3,3 +3,11 @@ export interface AcademicSubscription { buyer_username?:string;description?:stri
 export interface AcademicPage {purchases:AcademicPurchase[];subscriptions:AcademicSubscription[];has_more:boolean}
 export function validateAcademicPage(x:unknown,owner:string,page:number,producer?:boolean):AcademicPage;
 export function fetchAcademicPage(owner:string,page:number,producer:boolean,options?:{signal?:AbortSignal;fetchImpl?:typeof fetch}):Promise<AcademicPage|null>;
+
+
+export function findAcademicReceipt(
+  owner:string,
+  trackId:number,
+  reference?:string,
+  options?:{signal?:AbortSignal;fetchImpl?:typeof fetch}
+):Promise<AcademicPurchase>;

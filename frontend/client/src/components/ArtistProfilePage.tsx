@@ -25,6 +25,7 @@ import {
   FileAudio,
   FileText,
 } from 'lucide-react';
+import { AcademicReceiptModal } from './AcademicReceiptModal';
 import { LicenseCertificateModal } from './LicenseCertificateModal';
 import { LicenseContract } from '../types';
 import { ProfileEditForm } from './ProfileEditForm';
@@ -77,6 +78,11 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
   };
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [viewingContract, setViewingContract] = useState<LicenseContract | null>(null);
+  const [academicSelection, setAcademicSelection] = useState<{
+    owner: string;
+    trackId: number;
+    reference: string;
+  } | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [isLoadingLicense, setIsLoadingLicense] = useState(false);
   const [loadingPurchaseId, setLoadingPurchaseId] = useState<string | null>(null);
@@ -132,6 +138,10 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
     window.addEventListener(RECEIPT_EVENT, refresh);
     return () => { disposed = true; pending?.abort(); window.removeEventListener(RECEIPT_EVENT, refresh); };
   }, [reportOwnerId]);
+  useEffect(() => {
+    setAcademicSelection(null);
+  }, [reportOwnerId]);
+
   const scopedAcademic = reportOwnerId && academicState?.owner === reportOwnerId ? academicState : null;
   const academicLoading = Boolean(reportOwnerId && (!scopedAcademic || scopedAcademic.loading));
   const standardPurchases = isOwner
@@ -479,12 +489,22 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
 
                     <div className="flex items-center gap-2 flex-shrink-0">
                       {purchase.academicReceipt ? (
-                        <details className="max-w-64 rounded-xl border border-amber-400/30 p-2 text-xs text-amber-300">
-                          <summary className="cursor-pointer font-bold">Ver comprobante TEST</summary>
-                          <p className="mt-2 break-all">Código: {purchase.academicReceipt.license_code}</p>
-                          <p className="break-all">Firma HMAC: {purchase.academicReceipt.verification_hash}</p>
-                          <p className="mt-1">Sin validez comercial.</p>
-                        </details>
+                        <button
+                          type="button"
+                          className="flex items-center gap-1.5 bg-[#181d2c] hover:bg-[#22283d] text-amber-300 border border-amber-400/30 font-bold px-3 py-2 rounded-xl text-xs"
+                          onClick={() => {
+                            if (!reportOwnerId || !purchase.academicReceipt) return;
+                            setPurchaseError(null);
+                            setAcademicSelection({
+                              owner: reportOwnerId,
+                              trackId: djangoId(purchase.trackId),
+                              reference: purchase.academicReceipt.purchase_reference,
+                            });
+                          }}
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          Ver comprobante TEST
+                        </button>
                       ) : <button
                         type="button"
                         disabled={isLoadingLicense}
@@ -766,6 +786,16 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
           </div>
         )}
       </div>
+      {academicSelection &&
+        reportOwnerId === academicSelection.owner && (
+        <AcademicReceiptModal
+          key={`${academicSelection.owner}:${academicSelection.reference}:${academicSelection.trackId}`}
+          owner={academicSelection.owner}
+          trackId={academicSelection.trackId}
+          reference={academicSelection.reference}
+          onClose={() => setAcademicSelection(null)}
+        />
+      )}
       <LicenseCertificateModal
         isOpen={viewingContract !== null}
         onClose={() => setViewingContract(null)}

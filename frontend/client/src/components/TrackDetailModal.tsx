@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   Scale,
 } from 'lucide-react';
+import { AcademicReceiptModal } from './AcademicReceiptModal';
 import { LicenseCertificateModal } from './LicenseCertificateModal';
 import type { LicenseContract } from '../types';
 import DjangoApi from '../api/django.service';
@@ -62,6 +63,7 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
     refreshTrackComments,
     configuredMode,
     currentUser,
+    isSwitchingAccount,
   } = useApp();
 
   const [commentText, setCommentText] = useState('');
@@ -71,6 +73,10 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
   const [auditionSuccess, setAuditionSuccess] = useState(false);
   const [certificateModalOpen, setCertificateModalOpen] = useState(false);
   const [viewingContract, setViewingContract] = useState<LicenseContract | null>(null);
+  const [academicSelection, setAcademicSelection] = useState<{
+    owner: string;
+    trackId: string;
+  } | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const [privateTrack, setPrivateTrack] = useState<Track | null>(null);
@@ -143,6 +149,10 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
     // Load once per opened track; context updates must not restart the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackId, configuredMode]);
+
+  useEffect(() => {
+    setAcademicSelection(null);
+  }, [trackId, currentUser?.id, isSwitchingAccount]);
 
   if (!trackId) return null;
 
@@ -254,6 +264,17 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
 
   const handleOpenLicense = async () => {
     setDownloadError(null);
+
+    if (isSwitchingAccount) return;
+
+    if (configuredMode === 'hybrid' &&
+        currentUser?.academicPurchasedTrackIds?.includes(track.id)) {
+      setAcademicSelection({
+        owner: currentUser.id,
+        trackId: track.id,
+      });
+      return;
+    }
     if (configuredMode === 'hybrid' && track.id.startsWith('dj-')) {
       try {
         const license = await DjangoApi.license(Number(track.id.slice(3)));
@@ -712,6 +733,17 @@ export const TrackDetailModal: React.FC<TrackDetailModalProps> = ({
       </div>
 
       {/* Purchase record and verification details */}
+      {academicSelection &&
+        !isSwitchingAccount &&
+        currentUser?.id === academicSelection.owner &&
+        track.id === academicSelection.trackId && (
+        <AcademicReceiptModal
+          key={`${academicSelection.owner}:${academicSelection.trackId}`}
+          owner={academicSelection.owner}
+          trackId={Number(academicSelection.trackId.slice(3))}
+          onClose={() => setAcademicSelection(null)}
+        />
+      )}
       <LicenseCertificateModal
         isOpen={certificateModalOpen}
         onClose={() => setCertificateModalOpen(false)}
