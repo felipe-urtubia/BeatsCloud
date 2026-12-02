@@ -1,12 +1,14 @@
 import { SubscriptionCheckoutDDPB62 } from './SubscriptionCheckoutDDPB62';
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
-import { PayPalAcademicProducerReceipts } from './PayPalDemoReceipts';
+import { fetchAcademicPage } from '../paypalAcademicReceipts.mjs';
+import type { AcademicPage } from '../paypalAcademicReceipts.mjs';
+import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
 import { SubscriptionObligations } from './SubscriptionObligations';
 import { PayPalRecords } from './PayPalRecords7B';
 import { ProducerSubscriptionDefenses } from './ProducerSubscriptionDefenses';
 import { ProducerPenaltyPolicy } from './ProducerPenaltyPolicy';
 import { TrackCover } from './TrackCover';
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, Track, ProducerSubscription } from '../types';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
@@ -88,12 +90,47 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
 
   const producerTracks = tracks.filter((t) => t.producerId === targetUser.id);
   const producerSubscriptions = subscriptions.filter((s) => s.producerId === targetUser.id);
-  const producerSales = sales.filter((s) => {
+  const academicOwner = isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) ? currentUser.id : null;
+  const [academicState, setAcademicState] = useState<{ owner: string; data: AcademicPage | null; error: string | null; loading: boolean } | null>(null);
+  useEffect(() => {
+    if (!academicOwner) { setAcademicState(null); return; }
+    const owner = academicOwner;
+    let disposed = false;
+    let pending: AbortController | null = null;
+    const refresh = () => {
+      pending?.abort(); const scope = new AbortController(); pending = scope;
+      setAcademicState({ owner, data: null, error: null, loading: true });
+      void (async () => {
+        const data: AcademicPage = { purchases: [], subscriptions: [], has_more: false };
+        const seen = new Set<string>();
+        for (let page = 1; page <= 1000; page += 1) {
+          const result = await fetchAcademicPage(owner, page, true, { signal: scope.signal });
+          scope.signal.throwIfAborted();
+          if (!result) { if (page !== 1) throw new Error('Consulta incompleta.'); break; }
+          for (const r of result.purchases) { const key = `${r.order_id}:${r.track_id}`; if (seen.has(key)) throw new Error('Venta duplicada.'); seen.add(key); data.purchases.push(r); }
+          for (const r of result.subscriptions) { const key = r.order_id; if (seen.has(key)) throw new Error('Contratación duplicada.'); seen.add(key); data.subscriptions.push(r); }
+          if (!result.has_more) break;
+          if (page === 1000) throw new Error('Límite de paginación alcanzado.');
+        }
+        if (!disposed && !scope.signal.aborted) setAcademicState({ owner, data, error: null, loading: false });
+      })().catch(() => { if (!disposed && !scope.signal.aborted) setAcademicState({ owner, data: null, error: 'No se pudieron consultar las operaciones PayPal TEST. Actualiza la página.', loading: false }); });
+    };
+    refresh(); window.addEventListener(RECEIPT_EVENT, refresh);
+    return () => { disposed = true; pending?.abort(); window.removeEventListener(RECEIPT_EVENT, refresh); };
+  }, [academicOwner]);
+  const academic = academicOwner && academicState?.owner === academicOwner ? academicState : null;
+  const academicLoading = Boolean(academicOwner && (!academic || academic.loading));
+  const standardProducerSales = sales.filter((s) => {
     const track = tracks.find((t) => t.id === s.trackId);
     return track?.producerId === targetUser.id;
   });
 
-  const totalSalesRevenue = producerSales.reduce((sum, s) => sum + s.amount, 0);
+  const producerSales = [
+    ...standardProducerSales.map(s => ({ ...s, academic: false })),
+    ...(academic?.data?.purchases ?? []).map(r => ({ id: `paypal-test-${r.order_id}:${r.track_id}`, buyerName: r.buyer_username ?? 'No disponible', trackTitle: r.title, amount: r.amount_clp, date: r.completed_at, status: 'TEST_COMPLETED', academic: true })),
+  ].sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+  const totalSalesRevenue = standardProducerSales.reduce((sum, s) => sum + s.amount, 0);
+  const academicSalesTotal = (academic?.data?.purchases ?? []).reduce((sum, r) => sum + r.amount_clp, 0);
   const totalLikes = producerTracks.reduce((sum, t) => sum + t.likesCount, 0);
 
   const handleSaveProfile = async (data: Parameters<typeof updateProfile>[0]) => {
@@ -382,6 +419,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
             <span className="text-2xl font-black text-emerald-400">
               ${totalSalesRevenue.toLocaleString('es-CL')}
             </span>
+            {academicSalesTotal > 0 && <p className="mt-1 text-xs text-zinc-400">PayPal TEST (IVA incluido): ${academicSalesTotal.toLocaleString('es-CL')} CLP · no liquidado</p>}
           </div>
         </div>
 
@@ -796,8 +834,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
                 );
               })
             )}
-            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer />}
-            {isOwner && currentUser && <PayPalAcademicProducerReceipts ownerId={currentUser.id} />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer academicRows={academic?.data?.subscriptions} academicLoading={academicLoading} academicError={academic?.error ?? undefined} />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionObligations key={'obligations-' + currentUser.id} ownerId={currentUser.id} producer />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <PayPalRecords key={'paypal-obligations-' + currentUser.id} ownerId={currentUser.id} kind="producer" />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerSubscriptionDefenses key={'defenses-' + currentUser.id} ownerId={currentUser.id} />}
@@ -808,8 +845,9 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
         {/* Tab 3: Sales History */}
         {activeTab === 'ventas' && isOwner && (
           <div className="mt-8 bg-[#14151f] border border-zinc-800 rounded-2xl overflow-hidden">
-            {currentUser && <PayPalAcademicProducerReceipts ownerId={currentUser.id} />}
-            {producerSales.length === 0 ? (
+            {academicLoading && <p role="status" className="p-4 text-sm text-zinc-400">Consultando ventas PayPal TEST...</p>}
+            {academic?.error && <p role="alert" className="p-4 text-sm text-rose-300">{academic.error}</p>}
+            {producerSales.length === 0 && (academicLoading || academic?.error) ? null : producerSales.length === 0 ? (
               <p className="p-8 text-center text-sm text-zinc-400">
                 Aún no registras ventas. Promociona tus beats en redes sociales para conseguir tus primeras compras.
               </p>
@@ -827,15 +865,16 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
                 <tbody className="divide-y divide-zinc-800 text-zinc-300 font-mono">
                   {producerSales.map((sale) => (
                     <tr key={sale.id} className="hover:bg-zinc-900/50">
-                      <td className="p-4">{sale.date}</td>
+                      <td className="p-4">{Number.isFinite(Date.parse(sale.date)) ? new Date(sale.date).toLocaleString('es-CL') : sale.date}</td>
                       <td className="p-4 font-bold text-white">{sale.trackTitle}</td>
                       <td className="p-4 text-amber-400">@{sale.buyerName}</td>
                       <td className="p-4 font-bold text-white">
                         ${sale.amount.toLocaleString('es-CL')} CLP
+                        {sale.academic && <span className="block text-xs font-normal text-zinc-400">IVA incluido · ficticio</span>}
                       </td>
                       <td className="p-4">
                         <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold">
-                          {sale.status}
+                          {sale.academic ? 'PayPal TEST confirmado' : sale.status}
                         </span>
                       </td>
                     </tr>

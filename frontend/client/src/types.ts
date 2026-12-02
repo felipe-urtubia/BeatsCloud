@@ -26,8 +26,11 @@ export interface User {
       precio: number;
     } | null;
     amount_clp?: string;
+    environment?: 'TEST' | 'LIVE';
+    provider?: 'PAYPAL' | 'WEBPAY';
   }>;
   purchasedTrackIds: string[];
+  academicPurchasedTrackIds?: string[];
   likedTrackIds: string[];
   hasProfile?: boolean;
 }
@@ -183,6 +186,8 @@ export interface PurchaseRecord {
   webpayAmount?: number; // Total autorizado por Transbank (precio + IVA), espejo de WebpayTransaction.amount
   status?: 'AUTHORIZED';
   downloadAvailable?: boolean;
+  academicReceipt?: { license_code: string; verification_hash: string; purchase_reference: string };
+  academicOrderAmount?: number;
 }
 
 export interface WebpayTransactionRecord {

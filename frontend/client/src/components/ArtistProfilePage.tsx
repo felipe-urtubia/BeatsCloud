@@ -1,12 +1,15 @@
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
 import { SubscriptionObligations } from './SubscriptionObligations';
 import { PayPalRecords } from './PayPalRecords7B';
+import { fetchAcademicPage } from '../paypalAcademicReceipts.mjs';
+import type { AcademicPurchase } from '../paypalAcademicReceipts.mjs';
+import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
 import {
   SubscriptionReportScope,
   SubscriptionReportForm,
 } from './SubscriptionReports';
 import { TrackCover } from './TrackCover';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, PurchaseRecord } from '../types';
 import { getResourceBadgeInfo } from '../utils/resourceHelpers';
@@ -86,9 +89,62 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
       : null;
 
 
-  const purchaseHistory = isOwner
+  // The existing library is the only purchase list. TEST evidence is read-only and owner-scoped.
+  const [academicState, setAcademicState] = useState<{ owner: string; rows: AcademicPurchase[]; loading: boolean; error: string | null } | null>(null);
+  useEffect(() => {
+    if (!reportOwnerId) { setAcademicState(null); return; }
+    const owner = reportOwnerId;
+    let pending: AbortController | null = null;
+    let disposed = false;
+    const refresh = () => {
+      pending?.abort();
+      const controller = new AbortController(); pending = controller;
+      const signal = controller.signal;
+      setAcademicState({ owner, rows: [], loading: true, error: null });
+      void (async () => {
+        const rows: AcademicPurchase[] = [];
+        for (let page = 1; page <= 1000; page += 1) {
+          const result = await fetchAcademicPage(owner, page, false, { signal });
+          signal.throwIfAborted();
+          if (result === null) {
+            if (page !== 1) throw new Error('Consulta incompleta.');
+            break;
+          }
+          rows.push(...result.purchases);
+          if (!result.has_more) break;
+          if (page === 1000) throw new Error('Limite de paginacion alcanzado.');
+        }
+        if (!disposed && !signal.aborted) setAcademicState({ owner, rows, loading: false, error: null });
+      })().catch(() => {
+        if (!disposed && !signal.aborted) setAcademicState({ owner, rows: [], loading: false, error: 'No se pudieron cargar las compras PayPal TEST. Reintenta actualizando la pagina.' });
+      });
+    };
+    refresh();
+    window.addEventListener(RECEIPT_EVENT, refresh);
+    return () => { disposed = true; pending?.abort(); window.removeEventListener(RECEIPT_EVENT, refresh); };
+  }, [reportOwnerId]);
+  const scopedAcademic = reportOwnerId && academicState?.owner === reportOwnerId ? academicState : null;
+  const academicLoading = Boolean(reportOwnerId && (!scopedAcademic || scopedAcademic.loading));
+  const standardPurchases = isOwner
     ? purchases.filter((purchase) => purchase.userId === targetUser.id)
     : [];
+  const purchaseHistory: PurchaseRecord[] = [...standardPurchases];
+  const seenTracks = new Set(standardPurchases.map(p => p.trackId));
+  if (reportOwnerId && scopedAcademic) {
+    for (const row of scopedAcademic.rows) {
+      const id = `dj-${row.track_id}`;
+      if (seenTracks.has(id) || !row.document || row.line_amount_clp === undefined) continue;
+      seenTracks.add(id);
+      const track = tracks.find(t => t.id === id);
+      purchaseHistory.push({ id: `paypal-test-${row.order_id}:${row.track_id}`, userId: reportOwnerId,
+        trackId: id, trackTitle: row.title, producerName: track?.producerName ?? 'No disponible',
+        amount: row.line_amount_clp, buyOrder: row.document.purchase_reference, date: row.completed_at,
+        downloadAvailable: row.download_available === true, academicReceipt: row.document, academicOrderAmount: row.amount_clp });
+    }
+  }
+  purchaseHistory.sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+  const academicCount = isOwner ? (currentUser?.academicPurchasedTrackIds ?? []).filter(id => !purchaseHistory.some(p => p.trackId === id)).length : 0;
+  const libraryCount = purchaseHistory.length + academicCount;
   // Los favoritos pertenecen al artista autenticado; nunca mostramos la lista
   // privada al visitar el perfil público de otra persona.
   const likedTracks = isOwner ? tracks.filter((t) => targetUser.likedTrackIds.includes(t.id)) : [];
@@ -263,7 +319,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-4">
           <div className="bg-[#0e111a] p-3.5 rounded-2xl border border-[#1b2030]">
             <span className="text-[10px] text-zinc-400 block font-mono font-semibold">PISTAS COMPRADAS</span>
-            <span className="text-xl font-black text-amber-400 font-mono">{purchaseHistory.length}</span>
+            <span className="text-xl font-black text-amber-400 font-mono">{libraryCount}</span>
           </div>
           <div className="bg-[#0e111a] p-3.5 rounded-2xl border border-[#1b2030]">
             <span className="text-[10px] text-zinc-400 block font-mono font-semibold">FAVORITOS GUARDADOS</span>
@@ -283,7 +339,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
               activeTab === 'compras' ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
             }`}
           >
-            <span>BIBLIOTECA & DESCARGAS ({purchaseHistory.length})</span>
+            <span>BIBLIOTECA & DESCARGAS ({libraryCount})</span>
             {activeTab === 'compras' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-400 rounded-full" />
             )}
@@ -326,11 +382,12 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                 Cargando los datos del comprobante…
               </p>
             )}
-            {purchasesLoading ? (
+            {scopedAcademic?.error && <p role="alert" className="text-xs text-rose-400">{scopedAcademic.error}</p>}
+            {purchasesLoading || academicLoading ? (
               <div role="status" className="rounded-2xl border border-[#1b2030] bg-[#0e111a] p-8 text-center text-sm text-zinc-300">
                 Cargando compras registradas…
               </div>
-            ) : purchasesError ? null : purchaseHistory.length === 0 ? (
+            ) : purchaseHistory.length === 0 && (purchasesError || scopedAcademic?.error || academicCount > 0) ? null : purchaseHistory.length === 0 ? (
               <div className="bg-[#0e111a] border border-[#1b2030] rounded-2xl p-10 text-center">
                 <FileMusic className="w-8 h-8 text-zinc-500 mx-auto mb-2" />
                 <p className="text-sm font-bold text-zinc-300">Aún no tienes compras confirmadas</p>
@@ -404,13 +461,20 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                           Orden {purchase.buyOrder} · {purchase.date ? new Date(purchase.date).toLocaleString('es-CL') : 'Fecha no disponible'}
                         </p>
                         <p className="text-[11px] text-zinc-400">
-                          Compra confirmada · pista ${purchase.amount.toLocaleString('es-CL')} CLP · total de orden ${purchase.webpayAmount?.toLocaleString('es-CL') ?? purchase.amount.toLocaleString('es-CL')} CLP
+                          {purchase.academicReceipt ? 'PayPal Sandbox · compra TEST confirmada' : 'Compra confirmada'} · pista ${purchase.amount.toLocaleString('es-CL')} CLP · total de orden ${(purchase.academicOrderAmount ?? purchase.webpayAmount ?? purchase.amount).toLocaleString('es-CL')} CLP
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2 flex-shrink-0">
-                      <button
+                      {purchase.academicReceipt ? (
+                        <details className="max-w-64 rounded-xl border border-amber-400/30 p-2 text-xs text-amber-300">
+                          <summary className="cursor-pointer font-bold">Ver comprobante TEST</summary>
+                          <p className="mt-2 break-all">Código: {purchase.academicReceipt.license_code}</p>
+                          <p className="break-all">Firma HMAC: {purchase.academicReceipt.verification_hash}</p>
+                          <p className="mt-1">Sin validez comercial.</p>
+                        </details>
+                      ) : <button
                         type="button"
                         disabled={isLoadingLicense}
                         onClick={() => void handleViewContract(purchase)}
@@ -419,7 +483,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                       >
                         <FileText className="w-3.5 h-3.5 text-amber-400" />
                         <span>{isLoadingLicense ? 'Cargando…' : 'Ver comprobante'}</span>
-                      </button>
+                      </button>}
 
                       <button
                         type="button"
@@ -549,7 +613,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                           ? 'bg-emerald-500/20 text-emerald-400'
                           : 'bg-amber-500/20 text-amber-400'
                       }`}>
-                        {active ? 'Vigente' : 'Vencida'}
+                        {active ? 'Vigente' : 'Vencida'}{period?.provider === 'PAYPAL' && period.environment === 'TEST' ? ' · PayPal TEST' : ''}
                       </span>
                     </div>
 
@@ -610,7 +674,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                     <p className="text-xs text-zinc-500">
                       No se realizan cobros automáticos.
                     </p>
-                    {reportOwnerId && period && (
+                    {reportOwnerId && period && !(period.provider === 'PAYPAL' && period.environment === 'TEST') && (
                       <SubscriptionReportForm
                         key={`${reportOwnerId}:${id}`}
                         membershipId={id}

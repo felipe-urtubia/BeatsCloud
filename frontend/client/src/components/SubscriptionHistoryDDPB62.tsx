@@ -1,6 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { DjangoApi } from '../api/django.service';
 import type { SubscriptionPayment, ReceivedSubscriptionContract } from '../api/subscriptionPayments';
+import type { AcademicSubscription } from '../paypalAcademicReceipts.mjs';
+type ProducerHistoryRow = Omit<ReceivedSubscriptionContract, 'transaction_id' | 'buyer_id'> & { transaction_id: number | string; academic?: true };
 
 type Filter = 'all' | 'active' | 'expired' | 'refunded';
 const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
@@ -21,7 +23,8 @@ function ContractDetails({ row }: { row: SubscriptionPayment }) {
   </div>;
 }
 
-export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { ownerId: string; producer?: boolean }) {
+export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicRows, academicLoading = false, academicError }: { ownerId: string; producer?: boolean; academicRows?: AcademicSubscription[]; academicLoading?: boolean; academicError?: string }) {
+  const [producerRows, setProducerRows] = useState<ProducerHistoryRow[]>([]);
   const [rows, setRows] = useState<(SubscriptionPayment | ReceivedSubscriptionContract)[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
@@ -41,12 +44,37 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
     const scope = new AbortController();
     controller.current = scope;
     inFlight.current = false;
-    setRows([]); setReceipt(null); setMore(false); setError(''); setLoading(true); setBusy(false);
+    setRows([]); setProducerRows([]); setReceipt(null); setMore(false); setError(''); setLoading(true); setBusy(false);
     void (async () => {
       try {
         if (producer) {
-          const data = await DjangoApi.subscriptionReceived(ownerId, page, filter, search, scope.signal);
-          scope.signal.throwIfAborted(); setRows(data.contracts); setMore(data.has_more);
+          const needle = search.trim().toLocaleLowerCase('es-CL');
+          const academic: ProducerHistoryRow[] = (academicRows ?? []).filter(r => {
+            const active = r.active && Date.parse(r.expires_at) > Date.now();
+            return (filter === 'all' || (filter === 'active' && active) || (filter === 'expired' && !active)) && (!needle || [r.title, r.buyer_username ?? '', 'PP-TEST-'+r.order_id].some(v => v.toLocaleLowerCase('es-CL').includes(needle)));
+          }).map(r => ({ transaction_id: 'paypal-test-'+r.order_id, subscription_id: r.subscription_id, reference: 'PP-TEST-'+r.order_id,
+            buyer_username: r.buyer_username ?? 'No disponible', amount_clp: r.amount_clp, academic: true,
+            state: r.active && Date.parse(r.expires_at) > Date.now() ? 'active' : 'expired', created_at: r.completed_at, fulfilled_at: r.completed_at,
+            snapshot_available: true, can_recover: false,
+            snapshot: { detalle: r.title, descripcion: r.description ?? '', beneficios: r.benefits ?? [], precio: r.amount_clp },
+            period: { starts_at: r.completed_at, expires_at: r.expires_at, active: r.active && Date.parse(r.expires_at) > Date.now(), duration_count: r.duration_count ?? 0, duration_unit: r.duration_unit ?? '' } }));
+          if (academic.length === 0) {
+            const data = await DjangoApi.subscriptionReceived(ownerId, page, filter, search, scope.signal);
+            scope.signal.throwIfAborted(); setProducerRows(data.contracts); setMore(data.has_more);
+          } else {
+            // Merge both providers before pagination; never show TEST as a Webpay transaction.
+            const merged: ProducerHistoryRow[] = [...academic];
+            const seen = new Set<number>();
+            for (let p = 1; p <= 1000; p += 1) {
+              const data = await DjangoApi.subscriptionReceived(ownerId, p, filter, search, scope.signal);
+              scope.signal.throwIfAborted();
+              for (const row of data.contracts) { if (seen.has(row.transaction_id)) throw new Error('Historial duplicado.'); seen.add(row.transaction_id); merged.push(row); }
+              if (!data.has_more) break;
+              if (p === 1000) throw new Error('Límite de paginación alcanzado.');
+            }
+            merged.sort((a,b) => Date.parse(b.created_at)-Date.parse(a.created_at));
+            setProducerRows(merged.slice((page-1)*20,page*20)); setMore(merged.length>page*20);
+          }
         } else {
           const data = await DjangoApi.subscriptionHistory(ownerId, page, scope.signal);
           scope.signal.throwIfAborted(); setRows(data.payments); setMore(data.has_more);
@@ -56,7 +84,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
       } finally { if (!scope.signal.aborted) setLoading(false); }
     })();
     return () => scope.abort();
-  }, [ownerId, producer, page, filter, search, revision]);
+  }, [ownerId, producer, page, filter, search, revision, academicRows]);
 
   const act = async (row: SubscriptionPayment, recover: boolean) => {
     const signal = controller.current?.signal;
@@ -104,7 +132,9 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
         </form>
         {loading && <p role="status" className="rounded-2xl border border-zinc-800 p-6 text-center text-sm text-zinc-300">Cargando historial...</p>}
         {error && <p role="alert" className="break-words rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-300">{error}</p>}
-        {!loading && !error && rows.length === 0 && (
+        {academicLoading && <p role="status" className="text-sm text-zinc-400">Consultando contrataciones PayPal TEST...</p>}
+        {academicError && <p role="alert" className="text-sm text-rose-300">{academicError}</p>}
+        {!loading && !error && !academicLoading && !academicError && producerRows.length === 0 && (
           <div className="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/20 px-5 py-10 text-center">
             <div aria-hidden="true" className="mx-auto mb-4 grid h-12 w-12 place-items-center rounded-2xl border border-amber-400/20 bg-amber-400/10 text-amber-300">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
@@ -114,16 +144,16 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false }: { owner
           </div>
         )}
         <div className="grid min-w-0 gap-4">
-          {rows.map(row => (
+          {producerRows.map(row => (
             <article key={row.transaction_id} className="min-w-0 rounded-2xl border border-zinc-800 bg-zinc-950/30 p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-4">
                 <div className="min-w-0 flex-1 space-y-2">
                   <h4 className="break-words text-lg font-semibold text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</h4>
                   {'buyer_username' in row && <p className="break-words text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-sky-400/25 bg-sky-400/10 text-sky-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}</span>
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-sky-400/25 bg-sky-400/10 text-sky-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}{row.academic ? ' · PayPal TEST' : ''}</span>
                 </div>
                 <div className="min-w-0 sm:text-right">
-                  <p className="text-xs text-zinc-400">Importe contratado</p>
+                  <p className="text-xs text-zinc-400">{row.academic ? 'Importe ficticio (TEST)' : 'Importe contratado'}</p>
                   <p className="break-words text-xl font-bold tabular-nums text-amber-300">{amountLabel(row.amount_clp)}</p>
                 </div>
               </div>

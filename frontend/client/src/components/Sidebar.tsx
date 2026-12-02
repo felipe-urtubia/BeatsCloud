@@ -265,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <FileMusic className="w-4 h-4 text-emerald-400" />
                     <span>Archivos Comprados</span>
                     <span className="ml-auto text-[10px] font-mono text-zinc-400 bg-zinc-900 px-1.5 py-0.5 rounded">
-                      {purchases.length}
+                      {purchases.length + (currentUser?.academicPurchasedTrackIds ?? []).filter(id => !purchases.some(p => p.trackId === id)).length}
                     </span>
                   </button>
 

@@ -1,3 +1,4 @@
+import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
 import type { SubscriptionQuote } from '../api/subscriptionPayments';
 import type { DSubscriptionPlanInput, DSubscriptionPlanDetails } from '../api/types';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
@@ -345,7 +346,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAuthorizedAccounts([]);
     setCurrentUserId('');
     setUsers((prev) => prev.map((user) => ({
-      ...user, email: '', likedTrackIds: [], purchasedTrackIds: [], subscriptions: [],
+      ...user, email: '', likedTrackIds: [], purchasedTrackIds: [], academicPurchasedTrackIds: [], subscriptions: [],
     })));
     setTracks((prev) => prev.map((track) => ({ ...track, isPurchased: false, isOwner: false })));
     setCart([]);
@@ -383,7 +384,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ),
       );
       const catalogPages = [firstPage, ...remainingPages];
-      const comprados = new Set(firstPage.tracks_comprados.map((n) => `dj-${n}`));
+      const comprados = new Set(session ? firstPage.tracks_comprados.map((n) => `dj-${n}`) : []);
+      const academicIds = session ? (firstPage.academic_track_ids ?? [])
+        .filter((n) => Number.isSafeInteger(n) && n > 0 && comprados.has(`dj-${n}`))
+        .map((n) => `dj-${n}`) : [];
       const mapped = catalogPages.flatMap((page) =>
         page.tracks.map((dt) =>
           mapTrack(dt, {
@@ -396,6 +400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const uiUser = session ? mapUser(session) : null;
       if (uiUser) {
         uiUser.purchasedTrackIds = Array.from(comprados);
+        uiUser.academicPurchasedTrackIds = Array.from(new Set(academicIds));
       }
 
       phase = 'cart';
@@ -610,6 +615,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBackendError(null);
     await withSync(loadFromBackend);
   };
+
+  // El evento no concede derechos: vuelve a consultar la sesion y el catalogo Django.
+  useEffect(() => {
+    if (CONFIGURED_MODE !== 'hybrid') return;
+    const refreshAcademic = () => {
+      if (!authenticatedId.current || switchingAccountRef.current) return;
+      void refreshFromBackend().catch(() => {});
+    };
+    window.addEventListener(RECEIPT_EVENT, refreshAcademic);
+    return () => window.removeEventListener(RECEIPT_EVENT, refreshAcademic);
+  }, []);
 
   const refreshTrackComments = async (trackId: string) => {
     if (modeRef.current !== 'hybrid' || !trackId.startsWith('dj-')) return;
@@ -1631,7 +1647,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setSales([]);
       setUsers((prev) => prev.map((user) =>
         user.id === currentUserId
-          ? { ...user, email: '', likedTrackIds: [], purchasedTrackIds: [], subscriptions: [] }
+          ? { ...user, email: '', likedTrackIds: [], purchasedTrackIds: [], academicPurchasedTrackIds: [], subscriptions: [] }
           : user,
       ));
       await withSync(loadFromBackend).catch(() => {});

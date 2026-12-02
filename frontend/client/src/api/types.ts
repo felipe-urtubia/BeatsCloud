@@ -76,6 +76,7 @@ export interface DCatalogoPage {
   pagina_actual: number;
   total_paginas: number;
   tracks_comprados: number[]; // ids que el usuario autenticado ya adquirió
+  academic_track_ids?: number[]; // derechos TEST verificados por Django
   generos: DGenero[];
 }
 
@@ -162,6 +163,8 @@ export interface DSubscriptionPeriod {
     precio: number;
   } | null;
   amount_clp?: string;
+  environment?: 'TEST' | 'LIVE';
+  provider?: 'PAYPAL' | 'WEBPAY';
 }
 
 export interface DSubscriptionPlanInput {

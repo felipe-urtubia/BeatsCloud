@@ -619,6 +619,7 @@ def catalogo_api(request):
     )
 
     comprados = []
+    academic_ids = set()
     if request.user.is_authenticated:
         perfil = Usuario.objects.filter(user=request.user).first()
         if perfil:
@@ -632,6 +633,11 @@ def catalogo_api(request):
                 )
             )
 
+    if request.user.is_authenticated:
+        from .paypal_academic_evidence import academic_track_ids
+        academic_ids = academic_track_ids(request.user)
+        comprados.extend(academic_ids)
+
     return JsonResponse(
         {
             "tracks": [ser_track(t, request.user) for t in page_obj],
@@ -640,6 +646,7 @@ def catalogo_api(request):
             "total_paginas": paginator.num_pages,
             "page_size": page_size,
             "tracks_comprados": sorted(set(comprados)),
+            "academic_track_ids": sorted(academic_ids),
             "generos": [ser_genero(g) for g in Genero_Musical.objects.all()],
         }
     )

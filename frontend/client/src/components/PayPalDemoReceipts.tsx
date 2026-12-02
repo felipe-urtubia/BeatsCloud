@@ -8,6 +8,7 @@ const clp=(n:number)=>new Intl.NumberFormat('es-CL',{style:'currency',currency:'
 const usd=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n/100);
 const date=(s:string)=>new Date(s).toLocaleString('es-CL');
 function Records({owner,producer=false}:{owner:string;producer?:boolean}){
+  const {currentUser,tracks,playTrack}=useApp();
   const [page,setPage]=useState(1);const [data,setData]=useState<AcademicPage|null>(null);
   const [loading,setLoading]=useState(true);const [error,setError]=useState('');const [notice,setNotice]=useState('');
   const [disabled,setDisabled]=useState(false);const [busy,setBusy]=useState(false);
@@ -38,6 +39,7 @@ function Records({owner,producer=false}:{owner:string;producer?:boolean}){
       <h5 className="font-bold">{r.title}</h5><p>{clp(r.line_amount_clp??r.amount_clp)} CLP (TEST)</p>
       <p>{date(r.completed_at)}</p><p className="break-all text-xs">Orden: {r.order_id}</p>
       {!producer&&r.document&&<details><summary>Comprobante académico verificable</summary><p className="break-all">Código: {r.document.license_code}</p><p className="break-all">Firma HMAC: {r.document.verification_hash}</p><p>No es una licencia comercial.</p></details>}
+      {!producer&&currentUser?.id===owner&&currentUser.purchasedTrackIds.includes(`dj-${r.track_id}`)&&tracks.some(t=>t.id===`dj-${r.track_id}`)&&<button type="button" className="mr-2 rounded-lg border border-zinc-600 px-3 py-2" onClick={()=>{const track=tracks.find(t=>t.id===`dj-${r.track_id}`);if(track&&scope.current&&!scope.current.signal.aborted)playTrack(track);}}>Reproducir beat</button>}
       {!producer&&<button type="button" disabled={busy||!r.download_available} onClick={()=>void download(r)} className="rounded-lg bg-emerald-400 px-3 py-2 font-bold text-zinc-950 disabled:opacity-50">{r.download_available?'Descargar beat':'Archivo no disponible'}</button>}
     </article>)}
     <h4 className="font-bold">{producer?'Suscripciones recibidas TEST':'Mis suscripciones TEST'}</h4>{data.subscriptions.length===0&&<p>No hay suscripciones en esta página.</p>}

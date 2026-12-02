@@ -37,7 +37,7 @@ def producer_receipts(profile, *, page, now):
     size = 20
     offset = (page-1)*size
     orders = PaymentOrder.objects.filter(scope, status='TEST_COMPLETED', sandbox_completed_at__lte=now).select_related(
-        'sandbox_completed_attempt').order_by('-sandbox_completed_at','-pk')
+        'sandbox_completed_attempt', 'buyer').order_by('-sandbox_completed_at','-pk')
     batch = list(orders[offset:offset+size+1])
     sales, memberships = [], []
     for order in batch[:size]:
@@ -53,6 +53,15 @@ def producer_receipts(profile, *, page, now):
                     track_id=line['track_id'], track__usuario_id=profile.pk,
                     precio=line['precio'], iva=line['iva'], precio_total=line['amount_clp'], completada=True).exists()
             a,b = producer_projection(row,tracks=tracks,plans=plans,exact_sale=exact_sale)
+            # Only the verified producer's own rows, never email or provider identifiers.
+            buyer = order.buyer.get_username()
+            for sale in a:
+                sale['buyer_username'] = buyer
+            for membership in b:
+                snapshot = row['snapshot']
+                membership.update(buyer_username=buyer,
+                    duration_count=snapshot['duracion_cantidad'], duration_unit=snapshot['duracion_unidad'],
+                    description=snapshot['descripcion'], benefits=snapshot['beneficios'])
         except (EvidenceError, ValidationError, ValueError, TypeError, KeyError, OverflowError):
             continue
         sales.extend(a); memberships.extend(b)
