@@ -1,4 +1,6 @@
 import { TrackCover } from './TrackCover';
+import { WebpayPendingPanel } from './WebpayPendingPanel';
+import { PaymentProviderSelector } from './PaymentProviderSelector';
 import { DjangoApi } from '../api/django.service';
 import { PaymentMethodsNotice } from './PaymentMethodsNotice';
 import { PayPalAvailabilityNotice } from './PayPalSandboxNotice';
@@ -222,7 +224,7 @@ export const CartPage: React.FC<CartPageProps> = ({
             <span>CARRITO DE COMPRAS</span>
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            El pago se confirma después de verificar la operación con Transbank.
+            El pago se confirma después de verificar la operación con el proveedor seleccionado.
           </p>
         </div>
 
@@ -236,6 +238,8 @@ export const CartPage: React.FC<CartPageProps> = ({
           </button>
         )}
       </div>
+
+      {paypalOwnerId && <WebpayPendingPanel key={paypalOwnerId} owner={paypalOwnerId} />}
 
       {pendingTotals && (
         <div
@@ -450,11 +454,25 @@ export const CartPage: React.FC<CartPageProps> = ({
               </div>
             </div>
 
-            <PaymentMethodsNotice />
-            <PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="cart">
+            <PaymentProviderSelector
+              key={cartKey}
+              owner={paypalOwnerId}
+              locked={isProcessing || paypalJournal.pending}
+              webpay={<div className="space-y-3">
+                <PaymentMethodsNotice />
+                <button
+                type="button"
+                disabled={isProcessing || total <= 0 || paypalJournal.pending}
+                onClick={handleStartCheckout}
+                className="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black px-4 py-3 text-xs disabled:opacity-50"
+              >
+                {isProcessing ? 'Conectando...' : 'Continuar con Webpay'}
+              </button>
+              </div>}
+              paypal={<PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="cart">
               {paypalOwnerId && <PayPalCheckoutPanel key={`${cartKey}:${total}`} owner={paypalOwnerId} kind="CART" amount={total} allowed={!isProcessing && !pendingTotals && total > 0} />}
-            </PayPalAvailabilityNotice>
-
+            </PayPalAvailabilityNotice>}
+            />
             <p className="text-xs text-zinc-400">
               El monto definitivo se verifica al iniciar la orden.
               La compra solo se registra tras validar el pago con el proveedor seleccionado.
@@ -466,7 +484,7 @@ export const CartPage: React.FC<CartPageProps> = ({
               </p>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3">
               <button
                 type="button"
                 autoFocus
@@ -477,14 +495,7 @@ export const CartPage: React.FC<CartPageProps> = ({
                 Volver al carrito
               </button>
 
-              <button
-                type="button"
-                disabled={isProcessing || total <= 0 || paypalJournal.pending}
-                onClick={handleStartCheckout}
-                className="rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-black px-4 py-3 text-xs disabled:opacity-50"
-              >
-                {isProcessing ? 'Conectando...' : 'Confirmar e ir a Webpay'}
-              </button>
+
             </div>
           </section>
         </div>

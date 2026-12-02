@@ -316,7 +316,7 @@ export const DjangoApi = {
       `/api/catalogo/${qsp(p as Record<string, string | number>)}`,
       { signal },
     ),
-  track: (id: number) => request<DTrack>(`/api/track/${id}/`),
+  track: (id: number, signal?: AbortSignal) => request<DTrack>(`/api/track/${id}/`, { signal }),
   updateTrack: (id: number, data: FormData | Partial<DTrack>) =>
     request<DTrack>(`/api/track/${id}/`, {
       method: 'PATCH',

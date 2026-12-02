@@ -4,6 +4,8 @@ import type { SubscriptionQuote } from '../api/subscriptionPayments';
 import { subscriptionPlanId, quoteDeadline, quoteMatchesScope, canConfirmQuote } from '../api/subscriptionUiDDPB62';
 import { useApp } from '../context/AppContext';
 import { PayPalAvailabilityNotice } from './PayPalSandboxNotice';
+import { PaymentProviderSelector } from './PaymentProviderSelector';
+import { PaymentMethodsNotice } from './PaymentMethodsNotice';
 import { PayPalCheckoutPanel, usePayPalJournal } from './PayPalSandboxCheckout';
 import { hasJournal } from '../paypalSandboxDemo.mjs';
 
@@ -103,10 +105,15 @@ export function SubscriptionCheckoutDDPB62({ ownerId, producerId, planId, onClos
           <input type="checkbox" checked={accepted} disabled={busy || expired} onChange={event => setAccepted(event.target.checked)} />
           {quote.penalty_policy ? "Confirmo el precio, duración, beneficios y condiciones de responsabilidad y devolución de este plan." : "Confirmo el precio, duración y condiciones originales de este plan."}
         </label>
-        <PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="subscription">
+        <PaymentProviderSelector
+          key={`${ownerId}:${planId}:${quote.quote_token}`}
+          owner={paypalOwnerId}
+          locked={busy || paypalJournal.pending}
+          webpay={<div className="space-y-3"><PaymentMethodsNotice compact /><button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy) || paypalJournal.pending} onClick={() => void pay()} className="w-full rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Continuar con Webpay'}</button></div>}
+          paypal={<PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="subscription">
           {paypalOwnerId && <PayPalCheckoutPanel key={`${ownerId}:${planId}:${quote.quote_token}`} owner={paypalOwnerId} kind="SUBSCRIPTION" amount={quote.amount_clp} allowed={canConfirmQuote(deadline, now, accepted, busy)} subscription={{subscription_id:quote.subscription_id,quote_token:quote.quote_token,...(quote.penalty_policy?{policy_acceptance_digest:quote.penalty_policy.digest}:{})}} />}
-        </PayPalAvailabilityNotice>
-        <button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy) || paypalJournal.pending} onClick={() => void pay()} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Confirmar y pagar con Webpay'}</button>
+        </PayPalAvailabilityNotice>}
+        />
       </>}
       {!loading && !busy && (!quote || expired) && <button type="button" onClick={() => setRevision(value => value + 1)} className="rounded-lg border border-zinc-600 px-4 py-2 text-white">Solicitar nueva cotización</button>}
     </section>

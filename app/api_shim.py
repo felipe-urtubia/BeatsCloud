@@ -59,6 +59,7 @@ from django.views.decorators.cache import never_cache
 
 from transbank.webpay.webpay_plus.transaction import Transaction, WebpayOptions
 
+from .webpay_pending_api import pending_webpay_api
 from .audio_utils import generar_preview_audio
 from .forms import RegistroUsuarioForm, TrackForm, UsuarioUpdateForm
 from .models import (
@@ -1075,6 +1076,11 @@ def pago_cancel_api(request, transaction_id):
         return _method_not_allowed(["POST"])
     if not request.user.is_authenticated:
         return _err("Autenticación requerida.", 401)
+
+    # Explicit owner binding for the SPA; older clients remain compatible.
+    owner = request.headers.get('X-BeatsCloud-Owner')
+    if owner is not None and owner != str(request.user.pk):
+        return _err("La cuenta activa cambio.", 409)
 
     wt = WebpayTransaction.objects.filter(
         id=transaction_id,
@@ -2229,6 +2235,7 @@ urlpatterns = [
     path("api/carrito/agregar/<int:track_id>/", cart_add_api, name="api_cart_add"),
     path("api/carrito/<int:venta_id>/", cart_remove_api, name="api_cart_remove"),
     path("api/pago/", pago_init_api, name="api_pago"),
+    path("api/pago/pendientes/", pending_webpay_api, name="api_webpay_pending"),
     path("api/pago/cancelar/<int:transaction_id>/", pago_cancel_api, name="api_pago_cancel"),
     path("api/r2/presign/", r2_presign_upload_api, name="r2_presign_upload"),
     path("api/r2/confirm/", r2_confirm_upload_api, name="r2_confirm_upload"),

@@ -53,7 +53,7 @@ const notices = {
   cancelled: 'Webpay informó que el pago fue cancelado. Tu carrito se conserva.',
   abandoned: 'El pago no fue completado dentro del plazo. Tu carrito se conserva.',
   failed: 'Webpay informó que el pago no fue aprobado. Revisa tu carrito.',
-  review: 'Pago en revisión: no vuelvas a pagar hasta verificar el estado de tu operación.',
+  review: 'Pago en revisión: Webpay aún no confirma una autorización o cancelación segura. En el carrito, utiliza Verificar pago pendiente. No vuelvas a pagar hasta resolver la operación.',
   unverified: 'Retorno de Webpay recibido. Consulta el estado de tus compras o suscripciones.',
 };
 

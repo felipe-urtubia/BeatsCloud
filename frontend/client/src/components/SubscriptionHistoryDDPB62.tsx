@@ -7,6 +7,9 @@ import { getRecords } from '../paypalRecords7b.mjs';
 import type { History } from '../paypalRecords7b.mjs';
 import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
 import { collectHistoryPages, paginateHistory } from '../artistMembershipHistory.mjs';
+import { MembershipReceiptModal } from './MembershipReceiptModal';
+import type { MembershipReceiptSource } from '../api/membershipReceiptView';
+import { useApp } from '../context/AppContext';
 
 type HistoryRow =
   | { kind: 'standard'; key: string; time: string; row: SubscriptionPayment }
@@ -34,6 +37,7 @@ function ContractDetails({ row }: { row: SubscriptionPayment }) {
 }
 
 export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicRows, academicLoading = false, academicError }: { ownerId: string; producer?: boolean; academicRows?: AcademicSubscription[]; academicLoading?: boolean; academicError?: string }) {
+  const {currentUser,isSwitchingAccount} = useApp();
   const [producerRows, setProducerRows] = useState<ProducerHistoryRow[]>([]);
   const [rows, setRows] = useState<HistoryRow[]>([]);
   const [sourceErrors, setSourceErrors] = useState<string[]>([]);
@@ -47,7 +51,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [receipt, setReceipt] = useState<SubscriptionPayment | null>(null);
+  const [receipt, setReceipt] = useState<{owner:string;source:MembershipReceiptSource} | null>(null);
   const controller = useRef<AbortController | null>(null);
   const inFlight = useRef(false);
 
@@ -142,7 +146,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
         setRevision(value => value + 1);
       } else {
         const result = await DjangoApi.subscriptionReceipt(ownerId, row.transaction_id, signal);
-        signal.throwIfAborted(); setReceipt(result.receipt);
+        signal.throwIfAborted(); setReceipt({owner:ownerId,source:{kind:'standard',row:result.receipt}});
       }
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No fue posible verificar la operación.');
@@ -245,7 +249,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
         <div className="flex flex-wrap justify-between gap-2"><strong className="text-white break-words">{item.row.title}</strong><span className={item.row.revoked ? 'text-red-300' : item.row.active && Date.parse(item.row.expires_at) > Date.now() ? 'text-emerald-300' : 'text-amber-300'}>{item.row.revoked ? 'Revocada' : item.row.active && Date.parse(item.row.expires_at) > Date.now() ? 'Vigente' : 'Vencida'}</span></div>
         <p>Importe ficticio: {amountLabel(item.row.amount_clp)}</p>
         <p>Operación: {dateLabel(item.row.completed_at)} · {item.row.revoked ? 'Vencimiento original' : 'Vencimiento'}: {dateLabel(item.row.expires_at)}</p>
-        <details className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300"><summary className="cursor-pointer font-semibold">Consultar registro TEST</summary><p className="mt-2 break-all">Referencia: PP-TEST-{item.row.order_id}</p>{item.row.duration_count && item.row.duration_unit && <p>Duración: {item.row.duration_count} {item.row.duration_unit === 'anios' ? (item.row.duration_count === 1 ? 'año' : 'años') : (item.row.duration_count === 1 ? 'mes' : 'meses')}</p>}{item.row.benefits?.map((benefit, i) => <p key={i} className="break-words">{benefit}</p>)}</details>
+        <button type="button" disabled={busy || isSwitchingAccount || currentUser?.id !== ownerId} onClick={() => setReceipt({owner:ownerId,source:{kind:'academic',row:item.row}})} className={buttonClass}>Ver comprobante</button>
         {item.row.revoked && <p className="text-sm text-red-300">Devolución académica simulada confirmada. Beneficios revocados.</p>}
         <p className="text-xs text-zinc-400">Registro académico. Sin dinero real ni validez comercial.</p>
       </> : <>
@@ -257,7 +261,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
         <details className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300"><summary className="cursor-pointer font-semibold">Comprobante interno de suscripción</summary><p className="mt-2 break-all">Referencia: {item.row.receipt_id}</p><p>Captura: {dateLabel(item.row.captured_at)}</p><p>Tasa original: {item.row.exchange_rate_clp_per_usd} CLP/USD</p><p className="break-words">{item.row.contract.descripcion}</p><p>Duración: {item.row.contract.duracion_cantidad} {item.row.contract.duracion_unidad === 'anios' ? 'años' : 'meses'}</p>{item.row.contract.beneficios.map((b,i) => <p key={i} className="break-words">{b}</p>)}{item.row.refund_confirmed_at && <p>Devolución: {dateLabel(item.row.refund_confirmed_at)}</p>}<p className="text-zinc-400">Registro interno; no constituye documento tributario.</p></details>
       </>}
     </article>)}
-    {receipt && <section aria-label="Comprobante de contratación" className="rounded-xl border border-amber-500/40 p-4 space-y-3"><h4 className="font-bold text-white">Comprobante de contratación</h4><p className="text-xs text-zinc-400">Comprobante interno; no es una factura tributaria.</p><ContractDetails row={receipt}/><button type="button" onClick={() => setReceipt(null)} className={buttonClass}>Cerrar comprobante</button></section>}
+    {receipt && receipt.owner===ownerId && !isSwitchingAccount && currentUser?.id===ownerId && <MembershipReceiptModal key={receipt.owner+":"+receipt.source.kind+":"+(receipt.source.kind==='academic'?receipt.source.row.order_id:receipt.source.row.transaction_id)} source={receipt.source} onClose={()=>setReceipt(null)}/>}
     <div className="flex items-center justify-between"><button type="button" disabled={page <= 1 || loading || busy} onClick={() => setPage(value => value - 1)} className={buttonClass}>Anterior</button><span className="text-sm text-zinc-400">Página {page}</span><button type="button" disabled={!more || loading || busy || page >= 1000} onClick={() => setPage(value => value + 1)} className={buttonClass}>Siguiente</button></div>
   </section>;
 }

@@ -1,6 +1,8 @@
 import { licensePresentation } from '../api/licenseRecord';
+import { receiptGenre, receiptDate, printReceipt } from '../api/receiptFormatting';
 import React, { useState } from 'react';
 import { LicenseContract } from '../types';
+import type { AcademicReceiptView } from '../api/academicReceiptView';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -15,28 +17,39 @@ interface LicenseCertificateModalProps {
   isOpen: boolean;
   onClose: () => void;
   contract: LicenseContract | null;
+  academic?: AcademicReceiptView;
 }
 
 export const LicenseCertificateModal: React.FC<LicenseCertificateModalProps> = ({
   isOpen,
   onClose,
-  contract,
+  contract: traditionalContract,
+  academic,
 }) => {
   const [copiedHash, setCopiedHash] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
 
-  if (!isOpen || !contract) return null;
+  if (!isOpen || (!traditionalContract && !academic)) return null;
 
-  const presentation = licensePresentation(
-    contract.recordType,
-    contract.verified,
-  );
+  const contract = academic ?? traditionalContract!;
+  const presentation = academic ? {
+    title: 'Comprobante de compra TEST',
+    status: 'Verificado por el servidor · TEST',
+    showHash: true,
+    official: false,
+  } : licensePresentation(traditionalContract?.recordType, traditionalContract?.verified);
+  const provider = academic ? 'PayPal Sandbox' :
+    traditionalContract?.recordType === 'paid_license' ? 'Webpay (Transbank)' : null;
+  const usd = academic ? new Intl.NumberFormat('en-US', {
+    style: 'currency', currency: 'USD'
+  }).format(academic.amountMinor / 100) : null;
+  const academicNotice = 'Pago ficticio. Sin validez comercial. No otorga licencia comercial.';
 
   const displayHash = presentation.showHash
     ? contract.verificationHash
     : 'Sin verificacion comercial';
 
-  const displayCode = presentation.official
+  const displayCode = (academic || presentation.official)
     ? contract.licenseCode
     : 'DEMO';
 
@@ -55,21 +68,18 @@ export const LicenseCertificateModal: React.FC<LicenseCertificateModalProps> = (
     setTimeout(() => setCopiedHash(false), 2500);
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const handleDownloadTextContract = () => {
-    const textContent = `
+  const receiptText = () => `
 ${presentation.title} - BeatsCloud
 Estado: ${presentation.status}
+${provider ? `Método de pago: ${provider}` : ''}
+${academic ? `Ambiente: TEST\nTotal orden: $${academic.orderAmountClp.toLocaleString('es-CL')} CLP\nTotal orden USD: ${usd}\n${academicNotice}` : ''}
 
 Código de registro: ${displayCode}
 Referencia interna: ${contract.buyOrder}
-Fecha registrada: ${contract.issueDate}
+Fecha registrada: ${receiptDate(contract.issueDate)}
 Monto registrado: $${contract.amountClp.toLocaleString('es-CL')} CLP
 Pista: ${contract.trackTitle}
-Género: ${contract.trackGenre}
+Género: ${receiptGenre(contract.trackGenre)}
 Productor: ${contract.producerName} (@${contract.producerUsername})
 Comprador: ${contract.buyerName} (@${contract.buyerUsername})
 ${presentation.showHash ? 'HMAC-SHA256' : 'Verificacion'}: ${displayHash}
@@ -78,7 +88,10 @@ Este comprobante refleja los datos de compra disponibles en BeatsCloud. No defin
 por sí solo condiciones de licencia ni sustituye un contrato legal.
 `;
 
-    const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+    const handlePrint = () => printReceipt('Comprobante de compra - BeatsCloud', receiptText());
+
+  const handleDownloadTextContract = () => {
+    const blob = new Blob([receiptText()], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -88,7 +101,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+    <div role="dialog" aria-modal="true" aria-label="Comprobante de compra" className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-3xl max-h-[92vh] bg-[#0c0e15] border border-[#232a3d] rounded-3xl shadow-2xl overflow-y-auto flex flex-col">
         {/* Modal Top Actions Header */}
         <div className="sticky top-0 z-20 bg-[#0e111a]/95 backdrop-blur-md border-b border-[#1b2030] px-5 sm:px-7 py-3.5 flex items-center justify-between">
@@ -117,6 +130,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
               <span className="hidden sm:inline">Descargar comprobante</span>
             </button>
             <button
+              aria-label="Cerrar comprobante"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center transition-colors"
             >
@@ -131,8 +145,8 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
           <div className="relative rounded-2xl bg-gradient-to-br from-[#121624] via-[#101420] to-[#0c0e16] border border-[#262e45] p-6 sm:p-8 overflow-hidden text-center sm:text-left">
             <div className="absolute top-0 right-0 w-64 h-64 bg-amber-400/5 rounded-full blur-3xl pointer-events-none" />
 
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-5 relative z-10">
-              <div className="flex items-center gap-4">
+            <div className="grid grid-cols-1 gap-5 relative z-10">
+              <div className="flex items-start gap-4 min-w-0">
                 <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-300 p-0.5 shadow-xl flex-shrink-0">
                   <div className="w-full h-full bg-[#0c0e15] rounded-[14px] flex items-center justify-center">
                     <Award className="w-8 h-8 text-amber-400" />
@@ -140,9 +154,9 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
                 </div>
 
                 <div>
-                  <div className="flex items-center gap-2 justify-center sm:justify-start">
+                  <div className="flex flex-wrap items-center gap-2 justify-center sm:justify-start">
                     <span className="text-[10px] font-mono font-bold tracking-widest uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-md">
-                      Compra registrada
+                      {academic ? 'Confirmado TEST' : 'Compra registrada'}
                     </span>
                     <span className="text-[10px] font-mono text-zinc-400">
                       Registro de BeatsCloud
@@ -153,17 +167,19 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
                   </h1>
                   <p className="text-xs text-zinc-400 mt-0.5">
                     Resumen informativo de los datos de compra registrados en BeatsCloud.
+                    {provider && <span className="block mt-1 font-bold text-amber-300">Método de pago: {provider}</span>}
+                    {academic && <span className="block mt-1 text-amber-200">{academicNotice}</span>}
                   </p>
                 </div>
               </div>
 
               {/* Unique License Box */}
-              <div className="bg-[#08090e] border border-amber-400/40 rounded-2xl p-4 text-center sm:text-right font-mono flex-shrink-0 shadow-lg">
+              <div className="bg-[#08090e] border border-amber-400/40 rounded-2xl p-4 text-center sm:text-left font-mono min-w-0 shadow-lg">
                 <span className="text-[10px] text-zinc-400 uppercase tracking-widest block font-bold">
                   Código de registro
                 </span>
-                <div className="flex items-center justify-center sm:justify-end gap-2 mt-1">
-                  <span className="text-base font-black text-amber-400">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1">
+                  <span className="text-base font-black text-amber-400 break-all">
                     {displayCode}
                   </span>
                   <button
@@ -178,7 +194,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
                     )}
                   </button>
                 </div>
-                <span className="text-[10px] text-zinc-500 block mt-1">
+                <span className="text-[10px] text-zinc-500 block mt-1 break-all">
                   Referencia: {contract.buyOrder}
                 </span>
               </div>
@@ -229,10 +245,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
               </div>
               <h4 className="text-sm font-bold text-white">{contract.producerName}</h4>
               <p className="text-xs text-zinc-400 font-mono">@{contract.producerUsername}</p>
-              <div className="pt-2 border-t border-[#1e2436] text-[11px] text-zinc-400 flex justify-between">
-                <span>Usuario:</span>
-                <span className="font-mono text-zinc-300 font-bold">{contract.producerRut}</span>
-              </div>
+
             </div>
 
             {/* Licensee (Artist) */}
@@ -244,10 +257,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
               </div>
               <h4 className="text-sm font-bold text-white">{contract.buyerName}</h4>
               <p className="text-xs text-zinc-400 font-mono">@{contract.buyerUsername}</p>
-              <div className="pt-2 border-t border-[#1e2436] text-[11px] text-zinc-400 flex justify-between">
-                <span>Usuario:</span>
-                <span className="font-mono text-zinc-300 font-bold">{contract.buyerRut}</span>
-              </div>
+
             </div>
           </div>
 
@@ -260,7 +270,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
               <div>
                 <h3 className="text-lg font-black text-white">"{contract.trackTitle}"</h3>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Estilo: {contract.trackGenre} · {contract.trackBpm} BPM · Tonalidad: {contract.trackKey}
+                  Estilo: {receiptGenre(contract.trackGenre)} · {contract.trackBpm} BPM · Tonalidad: {contract.trackKey}
                 </p>
               </div>
 
@@ -272,6 +282,11 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
             </div>
           </div>
 
+          {academic && <div className="bg-[#10131e] border border-[#1e2436] rounded-2xl p-5 text-sm space-y-2">
+            <div className="flex justify-between gap-3"><span>Total de la orden (CLP)</span><strong>${academic.orderAmountClp.toLocaleString('es-CL')} CLP</strong></div>
+            <div className="flex justify-between gap-3"><span>Total de la orden (USD)</span><strong>{usd}</strong></div>
+            <p className="text-xs text-amber-200">{academicNotice}</p>
+          </div>}
           <p className="text-xs text-zinc-400 leading-relaxed">
             Este comprobante resume únicamente la información registrada por BeatsCloud. Las condiciones
             de uso o licencia de la pista deben confirmarse por separado con el productor.
@@ -279,7 +294,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
 
           {/* Bottom Security Note */}
           <div className="pt-4 border-t border-[#1b2030] flex flex-col sm:flex-row items-center justify-between text-[11px] text-zinc-500 font-mono gap-3">
-            <span>Fecha de emisión: {contract.issueDate}</span>
+            <span>Fecha de emisión: {receiptDate(contract.issueDate)}</span>
             <span>BeatsCloud · Registro de compra; no constituye un contrato legal</span>
           </div>
         </div>

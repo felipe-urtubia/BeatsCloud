@@ -15,7 +15,6 @@ import {
   Disc3,
   Sliders,
   Layers,
-  Radio,
 } from 'lucide-react';
 
 interface DiscoverPageProps {
@@ -40,11 +39,6 @@ export const DiscoverPage: React.FC<DiscoverPageProps> = ({
       {/* Studio Banner / Spotlight */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#111420] via-[#171b2a] to-[#0f121d] border border-[#1f2538] p-6 sm:p-8 shadow-xl">
         <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-xs font-mono font-bold mb-3">
-            <Radio className="w-3.5 h-3.5 text-amber-400 animate-pulse" />
-            <span>EN VIVO · BEATSCLOUD STUDIO</span>
-          </div>
-
           <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight mb-2">
             Workspace de Producción & Beats Independientes
           </h1>

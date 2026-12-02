@@ -294,7 +294,6 @@ export const App: React.FC = () => {
           onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
         />
         <BackendStatusBanner />
-        <div role="status" className="bg-amber-300 px-4 py-2 text-center text-xs font-bold text-black">BEATSCLOUD DEMO - entorno de prueba, sin dinero real</div>
       <div aria-label="Notificaciones" className="fixed right-4 top-20 z-[100] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite" aria-relevant="additions">
         {notifications.map((notification) => (
           <div

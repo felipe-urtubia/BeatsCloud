@@ -34,7 +34,7 @@ export const PaymentMethodsNotice = ({
     <div className="mt-3 flex items-start gap-2">
       <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
       <p className="text-xs leading-relaxed text-zinc-400">
-        Pago seguro en pesos chilenos (CLP) mediante Webpay Plus.
+        Pago seguro en pesos chilenos (CLP) mediante Webpay Plus. En esta plataforma académica utiliza únicamente datos de prueba; no se realizan pagos con dinero real.
         Utiliza una tarjeta compatible y completa el pago
         directamente en Transbank.
       </p>
