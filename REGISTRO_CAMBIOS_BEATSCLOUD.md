@@ -6592,3 +6592,53 @@ Las 20 migraciones (0050 a 0069) se aplicaron en bases temporales de pruebas Pos
 
 **Resultado del corte:** integración local validada, PayPal LIVE deshabilitado, sin cobros reales, sin migraciones a la base principal, sin commit ni push al finalizar 8B.
 <!-- DDPB-90-20261201-8B-END -->
+
+## 2026-12-02 — DDPB-90: integración multiproveedor TEST, reportes y devoluciones académicas
+
+<!-- DDPB90-20261202-10J8G3B7C-CIERRE-LOCAL -->
+
+**Estado:** validación funcional y visual local completada; integración remota, despliegue público y cierre Jira pendientes. Base de trabajo local: `main`, commit `51116a5`. Los cambios de esta etapa todavía no se han publicado al registrar esta entrada.
+
+### Alcance y decisiones
+- BeatsCloud es una plataforma académica de demostración. Webpay Plus TEST y PayPal Sandbox se mantienen como alternativas para compras de beats y membresías. No se habilita PayPal LIVE ni se realizan operaciones con dinero real.
+- Se conserva la infraestructura existente y se separan expresamente las evidencias TEST de las obligaciones comerciales.
+- Se unifican biblioteca, historial de membresías y seguimiento de devoluciones. Se sincroniza la navegación privada de Membresías VIP y se valida el retorno Webpay con la referencia exacta de la operación y su comprobante privado.
+- Los reportes PayPal TEST se vinculan a la contratación original verificada. El artista presenta el reporte; el administrador inicia revisión; el productor registra descargo; el administrador resuelve con decisión explícita. No se generan obligaciones comerciales por reportes académicos.
+- Las solicitudes y confirmaciones de devolución simulada son registros independientes, protegidos frente a duplicados y modificaciones posteriores. El importe se obtiene del servidor. La confirmación es interna: no representa una devolución de PayPal ni un abono bancario.
+- Una solicitud pendiente conserva la vigencia. Una confirmación revoca los beneficios de la orden exacta, sin alterar importes, fechas originales ni historial; las demás contrataciones y renovaciones posteriores quedan preservadas.
+- Se incorporan consultas privadas de seguimiento para artista y productor, paginación y separación TEST/LIVE.
+- La presentación diferencia estados vigente, vencida y revocada, conserva los datos originales del contrato, muestra contadores separados, corrige colores de historial y separa la sección académica del productor. La pantalla administrativa informa correctamente el efecto de la confirmación sobre la vigencia.
+
+### Migraciones nuevas
+- `0070_academic_subscription_report_origin.py`: origen de reportes PayPal TEST mediante validación independiente en PostgreSQL; reglas comerciales conservadas.
+- `0071_academic_subscription_refund_request.py`: solicitud académica de devolución, integridad e inmutabilidad.
+- `0072_academic_subscription_refund_confirmation.py`: confirmación académica independiente, vinculada a la solicitud.
+- Las tres migraciones se comprobaron en bases temporales; no se aplicaron a la base principal durante estas pruebas.
+
+### Evidencia automatizada (ejecuciones, no casos únicos acumulados)
+| Bloque | Evidencia |
+| --- | --- |
+| 10J.8G.2A | 1783 Django + 187 frontend + 24 adicionales: 1994 ejecuciones aprobadas. |
+| 10J.8G.3B.2C | 124 pruebas focalizadas aprobadas; migración 0070 validada. |
+| 10J.8G.3B.3 | 7 pruebas de moderación aprobadas. |
+| 10J.8G.3B.4A | 6 pruebas de solicitudes aprobadas; migración 0071 validada. |
+| 10J.8G.3B.4B | 34 pruebas de confirmación y administración aprobadas; migración 0072 validada. |
+| 10J.8G.3B.4C | 67 pruebas de revocación y regresión aprobadas. |
+| 10J.8G.3B.4D | 15 Django + 20 JavaScript aprobadas; build 4,31 s. |
+| 10J.8G.3B.5 | 1822 Django (766,110 s) + 187 frontend + 28 adicionales = 2037 ejecuciones aprobadas; build 3,10 s. |
+| 10J.8G.3B.7B | 82 Django + 38 JavaScript = 120 ejecuciones aprobadas después de las correcciones; build 3,29 s. |
+| 10J.8G.3B.7C | Build 2,83 s; entorno HTTP local y datos sintéticos de presentación verificados. |
+
+La cobertura adicional puede solaparse con las suites generales. La regresión integral 3B.5 precede a los ajustes de presentación 3B.7B, comprobados después mediante regresión focalizada y navegador. Se aprobaron las comprobaciones Django y de consistencia de migraciones. Las pruebas negativas simuladas y las advertencias de staticfiles no impidieron la aprobación.
+
+### Evidencia funcional en navegador
+- Cuatro operaciones TEST autorizadas o completadas en sesiones de integración anteriores: compra de beat y contratación de membresía con Webpay TEST, y compra de beat y contratación con PayPal Sandbox. Se observaron las confirmaciones y los registros unificados; no constituyen operaciones comerciales.
+- 10J.8G.3B.6B: nueve etapas funcionales comprobadas con contrataciones sintéticas en PostgreSQL temporal: reporte, revisión, descargo, resolución, solicitud, confirmación, pérdida de vigencia PayPal, conservación de Webpay y seguimiento en ambos perfiles. Devolución interna de ejemplo: 5000 CLP / 5,00 USD ficticios.
+- 10J.8G.3B.7C: siete correcciones visuales comprobadas. Contadores finales de ejemplo: 1 vigente, 0 vencidas, 1 revocada y 2 planes contratados. Webpay permanece vigente; PayPal TEST revocado; historial, reporte y descargo conservados. Texto administrativo de confirmación revisado sin volver a ejecutar la devolución.
+- Para las pruebas de reportes y presentación se usó exclusivamente HTTP de loopback (127.0.0.1, frontend 3000 y Django 8000), con adaptación de configuración en memoria, CSRF activo, datos sintéticos, sin credenciales reales, R2 deshabilitado y HTTP externo bloqueado en backend. No se cambió la configuración TLS del despliegue. Las pruebas locales HTTPS anteriores encontraron un certificado autofirmado no confiable; la instalación de confianza temporal fue cancelada por Windows.
+
+### Pendientes antes del cierre definitivo
+- Revisar el conjunto de cambios local y excluir secretos, medios, bases, archivos de entorno y artefactos temporales del commit.
+- Guardar e integrar los cambios aprobados en GitHub; preparar respaldo y comprobar la configuración TEST antes de aplicar las migraciones en Render.
+- Verificar los despliegues existentes Render/Vercel con HTTPS y ambos proveedores de prueba, sin habilitar LIVE. Comprobar también los comprobantes, reproducción y descarga de beats en las rutas que corresponda, si no se cuenta con evidencia previa suficiente.
+- Registrar la evidencia del despliegue público y actualizar DDPB-90 en Jira únicamente después de la validación correspondiente.

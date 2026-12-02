@@ -194,7 +194,60 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
 
     date_hierarchy = "created_at"
 
-    actions = ["register_obligations"]
+    actions = ["register_obligations", "register_academic_refund_action", "confirm_academic_refund_action"]
+
+    def _academic_refund_action(self, request, queryset, operation):
+        from django.core.exceptions import ValidationError
+        from django.contrib import messages
+        from django.contrib.admin.helpers import ACTION_CHECKBOX_NAME
+        from django.template.response import TemplateResponse
+        from beatcloud.academic_sandbox_runtime import academic_runtime_ready
+        from .models import AcademicSubscriptionRefundRequest
+        from .paypal_academic_refund_requests import register_academic_refund_request
+        from .paypal_academic_refund_confirmation import confirm_academic_refund
+        ids = list(queryset.values_list("pk", flat=True)[:2])
+        if len(ids) != 1 or not self.has_academic_refund_permission(request) or not academic_runtime_ready():
+            self.message_user(request, "Selecciona un reporte en entorno academico autorizado.", level=messages.ERROR)
+            return None
+        report = queryset.select_related("payment_order").filter(pk=ids[0]).first()
+        if (report is None or not can_moderate(request, report) or report.status != "RESOLVED"
+            or report.payment_order_id is None or report.payment_order.status != "TEST_COMPLETED"):
+            self.message_user(request, "Reporte academico resuelto requerido.", level=messages.ERROR)
+            return None
+        pending = AcademicSubscriptionRefundRequest.objects.filter(report_id=report.pk).first()
+        if operation == "confirm" and pending is None:
+            self.message_user(request, "Registra primero la solicitud academica.", level=messages.ERROR)
+            return None
+        action = "confirm_academic_refund_action" if operation == "confirm" else "register_academic_refund_action"
+        if request.POST.get("confirm_academic_operation") != operation:
+            context = {**self.admin_site.each_context(request), "opts": self.model._meta,
+                       "title": "Confirmar devolucion simulada" if operation == "confirm" else "Registrar solicitud academica",
+                       "report_id": report.pk, "amount_clp": report.payment_order.amount_clp,
+                       "action_name": action, "operation": operation, "action_checkbox_name": ACTION_CHECKBOX_NAME}
+            return TemplateResponse(request, "admin/academic_refund_confirm.html", context)
+        try:
+            if operation == "confirm":
+                row, created = confirm_academic_refund(request_id=pending.pk, actor_id=request.user.pk)
+            else:
+                row, created = register_academic_refund_request(report_id=report.pk, approver_id=request.user.pk)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+        else:
+            self.message_user(request, f"Registro academico #{row.pk}: {'registrado' if created else 'ya existente'}. Sin movimientos de dinero.", level=messages.SUCCESS)
+
+    @admin.action(description="Registrar solicitud de devolucion academica TEST", permissions=["academic_refund"])
+    def register_academic_refund_action(self, request, queryset):
+        return self._academic_refund_action(request, queryset, "register")
+
+    @admin.action(description="Confirmar devolucion simulada TEST (sin dinero)", permissions=["academic_refund"])
+    def confirm_academic_refund_action(self, request, queryset):
+        return self._academic_refund_action(request, queryset, "confirm")
+
+    def has_academic_refund_permission(self, request):
+        from beatcloud.academic_sandbox_runtime import academic_runtime_ready
+        return can_moderate(request) and academic_runtime_ready()
+
+
 
     @admin.action(description="Registrar multa y devolucion pendientes", permissions=["register_obligations"])
     def register_obligations(self, request, queryset):
@@ -456,6 +509,12 @@ class SubscriptionReportAdmin(admin.ModelAdmin):
 
         if obj.payment_order_id is not None:
             order = obj.payment_order
+            if order.status == "TEST_COMPLETED":
+                return format_html(
+                    "PayPal Sandbox TEST | {} CLP ficticios | Estado: {} | Entrega: {} | ID interno: {} | Sin validez comercial",
+                    order.amount_clp, order.get_status_display(),
+                    order.sandbox_completed_at or "No disponible", order.public_id,
+                )
             return format_html(
                 "PayPal | {} CLP | Estado: {} | Entrega: {} | ID interno: {}",
                 order.amount_clp, order.get_status_display(),

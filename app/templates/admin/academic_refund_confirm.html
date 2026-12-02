@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<p>Reporte #{{ report_id }} | Importe original: {{ amount_clp }} CLP.</p>
+<p>Solo simulación académica. No se envía dinero ni se llama a PayPal.</p>
+{% if operation == "confirm" %}
+<p>Al confirmar, se revocan los beneficios de esta contratación exacta. Se conservan el historial, las fechas originales y las demás contrataciones.</p>
+{% else %}
+<p>Esta acción registra una solicitud pendiente. En esta etapa no cambia la vigencia.</p>
+{% endif %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="{{ action_checkbox_name }}" value="{{ report_id }}">
+  <input type="hidden" name="action" value="{{ action_name }}">
+  <input type="hidden" name="confirm_academic_operation" value="{{ operation }}">
+  <input type="submit" value="Confirmar simulacion">
+  <a href="{% url 'admin:app_subscriptionreport_changelist' %}">Cancelar</a>
+</form>
+{% endblock %}

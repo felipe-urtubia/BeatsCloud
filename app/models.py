@@ -1422,3 +1422,21 @@ class PayPalSubscriptionFineCapture(models.Model):
                        | models.Q(status="CONFIRMED", capture_reference__isnull=False, capture_reference__regex=r"^[A-Za-z0-9_-]{1,64}$", verified_at__isnull=False)),
             name="paypal_fine_capture_state_valid",
         )]
+
+class AcademicSubscriptionRefundRequest(models.Model):
+    """Pending academic simulation only; never a provider refund or financial obligation."""
+    report = models.OneToOneField(SubscriptionReport, on_delete=models.PROTECT, related_name="academic_refund_request", editable=False)
+    order = models.OneToOneField(PaymentOrder, on_delete=models.PROTECT, related_name="academic_refund_request", editable=False)
+    approved_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="academic_refund_requests", editable=False)
+    amount_clp = models.PositiveBigIntegerField(editable=False)
+    amount_minor = models.PositiveBigIntegerField(editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount_clp__gte=1, amount_clp__lte=99999999, amount_minor__gte=1, amount_minor__lte=999999999999), name="academic_refund_request_amounts_valid")]
+
+class AcademicSubscriptionRefundConfirmation(models.Model):
+    """Immutable local simulation, never evidence of a provider refund."""
+    request = models.OneToOneField(AcademicSubscriptionRefundRequest, on_delete=models.PROTECT, related_name="confirmation", editable=False)
+    confirmed_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="academic_refund_confirmations", editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)

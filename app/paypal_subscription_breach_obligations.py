@@ -26,6 +26,8 @@ def register_paypal_breach_obligations(*, report_id, approver_id):
             or not 20 <= len(decision.defense_review_note.strip()) <= 2000):
         raise ValidationError("Falta confirmacion administrativa verificable.")
     order = PaymentOrder.objects.select_for_update().get(pk=report.payment_order_id)
+    if order.status == "TEST_COMPLETED":
+        raise ValidationError("Reporte academico TEST: no genera obligaciones comerciales.")
     if (order.kind != "SUBSCRIPTION" or order.status != "FULFILLED" or order.currency != "CLP"
             or order.buyer_id != report.artist.user_id or order.subscription_id != report.subscription_id
             or report.subscription.user_id != report.producer_id

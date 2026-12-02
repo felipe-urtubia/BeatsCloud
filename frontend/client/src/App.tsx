@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from './context/AppContext';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -20,6 +20,9 @@ import {
   makeProfileUrl,
   readPageNavigation,
   makeTabUrl,
+  readArtistProfileSection,
+  makeArtistNavigationUrl,
+  artistSidebarTab,
   lookupPublicProfile,
   lookupPublicProfileForRoute,
 } from './navigation/urlState';
@@ -27,6 +30,8 @@ import { BackendStatusBanner } from './components/BackendStatusBanner';
 import { WebpayReceipt } from './components/WebpayReceipt';
 import { SubscriptionFineReturn } from './components/SubscriptionFineReturn';
 import { PayPalPendingOrder } from './components/PayPalSandboxCheckout';
+import type { ConfirmedSandboxPayment } from './components/PayPalSandboxCheckout';
+import { PaymentConfirmation } from './components/PaymentConfirmation';
 import { getProtectedSectionNotice } from './navigation/authGuard';
 import { X } from 'lucide-react';
 import { AccountDeletionModal } from './components/AccountDeletionModal';
@@ -39,7 +44,10 @@ const CatalogPage = React.lazy(() => import('./components/CatalogPage').then(mod
 const DiscoverPage = React.lazy(() => import('./components/DiscoverPage').then(module => ({ default: module.DiscoverPage })));
 
 export const App: React.FC = () => {
-  const { currentUser, users, paymentNotice, paymentReturnReady, paymentReceipt, clearPaymentNotice, authNotice, clearAuthNotice, setActiveResourceFilter, notifications, dismissNotification } = useApp();
+  const { currentUser, users, isSwitchingAccount, paymentNotice, paymentReturnReady, paymentReceipt, membershipPaymentReceipt, clearPaymentNotice, authNotice, clearAuthNotice, setActiveResourceFilter, notifications, dismissNotification } = useApp();
+  const [profileSection, setProfileSection] = useState<'compras' | 'membresias'>(() => readArtistProfileSection(window.location.search));
+  const [sandboxConfirmation, setSandboxConfirmation] = useState<ConfirmedSandboxPayment | null>(null);
+  const routedWebpay = useRef<string | null>(null);
 
   const [currentTab, setCurrentTab] = useState<string>(
     () => readNavigation(window.location.search).profileUsername
@@ -80,6 +88,7 @@ export const App: React.FC = () => {
       const page = readPageNavigation(window.location.search);
       setActiveResourceFilter(page.resource);
 
+      setProfileSection(readArtistProfileSection(window.location.search));
       setCurrentTab(username ? 'perfil_externo' : page.tab);
     };
 
@@ -149,7 +158,8 @@ export const App: React.FC = () => {
 
   const handleNavigateTab = (tab: string, resource?: ResourceType) => {
     const chosenResource = tab === 'catalogo' ? resource ?? 'all' : 'all';
-    const destination = makeTabUrl(window.location.href, tab, chosenResource);
+    const destination = makeArtistNavigationUrl(window.location.href, tab, chosenResource);
+    setProfileSection(readArtistProfileSection(new URL(destination, window.location.origin).search));
     const actual =
       `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
@@ -212,13 +222,59 @@ export const App: React.FC = () => {
     handleOpenPublicProfile(userId, role);
   };
 
-  const accessNotice = getProtectedSectionNotice(currentTab, currentUser?.role);
+  const navigateAfterPayment = (section: 'compras' | 'membresias') => {
+    const url = new URL(makeTabUrl(window.location.href, 'perfil'), window.location.origin);
+    if (section === 'membresias') url.searchParams.set('profile_section', 'membresias');
+    else url.searchParams.delete('profile_section');
+    for (const key of ['paypal_demo', 'token', 'PayerID']) url.searchParams.delete(key);
+    window.history.replaceState({ beatcloudTab: 'perfil' }, '', `${url.pathname}${url.search}${url.hash}`);
+    setActiveResourceFilter('all');
+    setSelectedTrackId(null);
+    setViewedProfileUsername(null);
+    setProfileSection(section);
+    setCurrentTab('perfil');
+  };
+
+  useEffect(() => {
+    if (isSwitchingAccount || currentUser?.role !== 'artista' || !paymentReturnReady || !paymentReceipt || paymentReceipt.owner_id !== currentUser.id) return;
+    const key = `${currentUser.id}:${paymentReceipt.buy_order}`;
+    if (routedWebpay.current === key) return;
+    routedWebpay.current = key;
+    navigateAfterPayment('compras');
+  }, [isSwitchingAccount, currentUser?.id, currentUser?.role, paymentReturnReady, paymentReceipt]);
+
+  useEffect(() => {
+    if (isSwitchingAccount || currentUser?.role !== 'artista' || !membershipPaymentReceipt || membershipPaymentReceipt.ownerId !== currentUser.id) return;
+    const key = `subscription:${currentUser.id}:${membershipPaymentReceipt.transactionId}`;
+    if (routedWebpay.current === key) return;
+    routedWebpay.current = key;
+    navigateAfterPayment('membresias');
+  }, [isSwitchingAccount, currentUser?.id, currentUser?.role, membershipPaymentReceipt]);
+
+  useEffect(() => {
+    setSandboxConfirmation(null);
+  }, [currentUser?.id, isSwitchingAccount]);
+
+  const finishSandbox = (confirmation: ConfirmedSandboxPayment) => {
+    if (isSwitchingAccount || currentUser?.role !== 'artista' || currentUser.id !== confirmation.ownerId) return;
+    clearPaymentNotice();
+    setSandboxConfirmation(confirmation);
+    navigateAfterPayment(confirmation.kind === 'CART' ? 'compras' : 'membresias');
+  };
+  const ownSandbox = !isSwitchingAccount && currentUser?.role === 'artista' && sandboxConfirmation?.ownerId === currentUser.id ? sandboxConfirmation : null;
+  const ownWebpay = !isSwitchingAccount && currentUser?.role === 'artista' && paymentReturnReady && paymentReceipt?.owner_id === currentUser.id ? paymentReceipt : null;
+  const ownMembership = !isSwitchingAccount && currentUser?.role === 'artista' && membershipPaymentReceipt?.ownerId === currentUser.id ? membershipPaymentReceipt : null;
+  const accessNotice = getProtectedSectionNotice(currentTab === 'perfil' && profileSection === 'membresias' ? 'membresias' : currentTab, currentUser?.role);
+  const selectArtistTab = (tab: 'compras' | 'favoritos' | 'membresias') => {
+    if (isSwitchingAccount || currentUser?.role !== 'artista') return;
+    handleNavigateTab(tab === 'compras' ? 'perfil' : tab);
+  };
 
   return (
     <div className="min-h-screen bg-[#0a0c10] text-zinc-100 flex flex-row font-['Plus_Jakarta_Sans',sans-serif]">
       {/* Studio Left Sidebar */}
       <Sidebar
-        currentTab={currentTab}
+        currentTab={artistSidebarTab(currentTab, profileSection, currentUser?.role)}
         setCurrentTab={handleNavigateTab}
         onOpenAuth={handleOpenAuth}
         onOpenUpload={handleOpenUpload}
@@ -257,7 +313,7 @@ export const App: React.FC = () => {
         {/* Dynamic Main Views Container */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pt-4 pb-28">
           <React.Suspense fallback={<div role="status" className="p-6 text-zinc-400">Cargando sección...</div>}>
-          <PayPalPendingOrder />
+          <PayPalPendingOrder onComplete={finishSandbox} />
           <SubscriptionFineReturn ownerId={currentUser?.role === 'productor' ? currentUser.id : null} onLogin={()=>handleOpenAuth('login')} onProfile={()=>handleNavigateTab('perfil')} />
           {authNotice && (
             <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-400/40 bg-zinc-900 p-4 text-sm text-amber-100">
@@ -268,7 +324,7 @@ export const App: React.FC = () => {
               }}>Iniciar sesión</button>
             </div>
           )}
-          {paymentNotice && (
+          {paymentNotice && !ownWebpay && (
             <div
               role="status"
               className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm text-amber-100"
@@ -359,7 +415,7 @@ export const App: React.FC = () => {
           {currentTab === 'sobre_nosotros' && <AboutPage />}
 
           {/* Current Logged-in User Profile */}
-          {currentTab === 'perfil' && currentUser && (
+          {currentTab === 'perfil' && currentUser && !accessNotice && (
             currentUser?.role === 'productor' ? (
               <ProducerProfilePage
                 initialTab="beats"
@@ -369,7 +425,11 @@ export const App: React.FC = () => {
               />
             ) : (
               <ArtistProfilePage
-                initialTab="compras"
+                key={`${currentUser.id}:${profileSection}`}
+                initialTab={profileSection}
+                onSelectTab={selectArtistTab}
+                purchaseConfirmation={ownWebpay ? <PaymentConfirmation provider="Webpay (Transbank)" reference={ownWebpay.buy_order} amount={Number(ownWebpay.amount)} date={ownWebpay.fulfilled_at} onClose={clearPaymentNotice} /> : ownSandbox?.kind === 'CART' ? <PaymentConfirmation provider="PayPal Sandbox" reference={ownSandbox.orderId} amount={ownSandbox.amountClp} test onClose={() => setSandboxConfirmation(null)} /> : undefined}
+                membershipConfirmation={ownMembership ? <PaymentConfirmation provider="Webpay (Transbank)" reference={ownMembership.reference} amount={ownMembership.amount} date={ownMembership.date} membership onClose={clearPaymentNotice} /> : ownSandbox?.kind === 'SUBSCRIPTION' ? <PaymentConfirmation provider="PayPal Sandbox" reference={ownSandbox.orderId} amount={ownSandbox.amountClp} test membership onClose={() => setSandboxConfirmation(null)} /> : undefined}
                 onOpenTrackDetail={handleOpenTrackDetail}
                 onNavigateCatalog={() => handleNavigateTab('catalogo')}
               />
@@ -389,7 +449,9 @@ export const App: React.FC = () => {
           {/* Artist Favorites View */}
           {currentTab === 'favoritos' && currentUser?.role === 'artista' && (
             <ArtistProfilePage
+              key={`${currentUser.id}:favoritos`}
               initialTab="favoritos"
+              onSelectTab={selectArtistTab}
               onOpenTrackDetail={handleOpenTrackDetail}
               onNavigateCatalog={() => handleNavigateTab('catalogo')}
             />

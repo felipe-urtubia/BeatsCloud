@@ -14,7 +14,7 @@ export function getProtectedSectionNotice(
   tab: string,
   role: UserType | null | undefined,
 ): ProtectedSectionNotice | null {
-  const isPrivateTab = ['carrito', 'perfil', 'ventas', 'favoritos'].includes(tab);
+  const isPrivateTab = ['carrito', 'perfil', 'ventas', 'favoritos', 'membresias'].includes(tab);
   if (!isPrivateTab) return null;
 
   if (!role) {
@@ -31,6 +31,14 @@ export function getProtectedSectionNotice(
     return {
       title: 'Esta sección es para productores',
       description: 'Cambia a una cuenta de productor para consultar tus ventas.',
+      requiresLogin: false,
+    };
+  }
+
+  if (tab === 'membresias' && role !== 'artista') {
+    return {
+      title: 'Esta sección es para artistas',
+      description: 'Cambia a una cuenta de artista para consultar tus membresías.',
       requiresLogin: false,
     };
   }

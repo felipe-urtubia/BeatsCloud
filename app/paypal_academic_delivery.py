@@ -30,7 +30,8 @@ def periods_from_evidence(rows):
         expiry = datetime.fromisoformat(row['expires_at'])
         period = dict(starts_at=start, expires_at=expiry, active=row['active'] is True,
             duration_count=snapshot['duracion_cantidad'], duration_unit=snapshot['duracion_unidad'],
-            contract=snapshot, amount_clp=str(row['amount_clp']), environment='TEST', provider='PAYPAL')
+            contract=snapshot, amount_clp=str(row['amount_clp']), environment='TEST', provider='PAYPAL',
+            revoked=row.get('revoked', False))
         if plan_id not in periods or start > periods[plan_id]['starts_at']:
             periods[plan_id] = period
     return periods

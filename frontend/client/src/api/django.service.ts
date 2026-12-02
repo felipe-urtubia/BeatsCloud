@@ -514,7 +514,7 @@ export const DjangoApi = {
     ensureCsrf().then(() =>
       request<DPagoInit>('/api/pago/', {
         method: 'POST',
-        ...(subscriptionId === undefined ? {} : { body: JSON.stringify({ subscription_id: subscriptionId }) }),
+        body: JSON.stringify(subscriptionId === undefined ? {} : { subscription_id: subscriptionId }),
       }),
     ),
   crearSuscripcion: (

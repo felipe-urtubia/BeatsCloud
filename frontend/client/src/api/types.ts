@@ -154,6 +154,7 @@ export interface DSubscriptionPeriod {
   starts_at: string;
   expires_at: string;
   active: boolean;
+  revoked?: boolean;
   duration_count: number;
   duration_unit: 'dias' | 'meses' | 'anios';
   contract?: {

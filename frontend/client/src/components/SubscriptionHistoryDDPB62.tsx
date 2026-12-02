@@ -1,7 +1,17 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { DjangoApi } from '../api/django.service';
 import type { SubscriptionPayment, ReceivedSubscriptionContract } from '../api/subscriptionPayments';
+import { fetchAcademicPage } from '../paypalAcademicReceipts.mjs';
 import type { AcademicSubscription } from '../paypalAcademicReceipts.mjs';
+import { getRecords } from '../paypalRecords7b.mjs';
+import type { History } from '../paypalRecords7b.mjs';
+import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
+import { collectHistoryPages, paginateHistory } from '../artistMembershipHistory.mjs';
+
+type HistoryRow =
+  | { kind: 'standard'; key: string; time: string; row: SubscriptionPayment }
+  | { kind: 'academic'; key: string; time: string; row: AcademicSubscription }
+  | { kind: 'paypal-history'; key: string; time: string; row: History['results'][number] };
 type ProducerHistoryRow = Omit<ReceivedSubscriptionContract, 'transaction_id' | 'buyer_id'> & { transaction_id: number | string; academic?: true };
 
 type Filter = 'all' | 'active' | 'expired' | 'refunded';
@@ -13,7 +23,7 @@ const buttonClass = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zi
 
 function ContractDetails({ row }: { row: SubscriptionPayment }) {
   return <div className="space-y-2 text-sm text-zinc-300">
-    <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</strong><span className="text-amber-300">{labels[row.state] ?? 'Requiere revisión'}</span></div>
+    <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</strong><span className={row.state === 'active' ? 'text-emerald-300' : row.state === 'refunded' ? 'text-red-300' : 'text-amber-300'}>{labels[row.state] ?? 'Requiere revisión'}</span></div>
     {row.state === 'refunded' && <p className="text-sky-300">Devolución confirmada. Los beneficios de esta contratación ya no están vigentes.</p>}
     <p>Importe contratado: {amountLabel(row.amount_clp)}</p>
     <p>Referencia: {row.reference}</p>
@@ -25,7 +35,8 @@ function ContractDetails({ row }: { row: SubscriptionPayment }) {
 
 export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicRows, academicLoading = false, academicError }: { ownerId: string; producer?: boolean; academicRows?: AcademicSubscription[]; academicLoading?: boolean; academicError?: string }) {
   const [producerRows, setProducerRows] = useState<ProducerHistoryRow[]>([]);
-  const [rows, setRows] = useState<(SubscriptionPayment | ReceivedSubscriptionContract)[]>([]);
+  const [rows, setRows] = useState<HistoryRow[]>([]);
+  const [sourceErrors, setSourceErrors] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -41,20 +52,27 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
   const inFlight = useRef(false);
 
   useLayoutEffect(() => {
+    if (producer) return;
+    const refresh = () => { setPage(1); setRevision(v => v + 1); };
+    window.addEventListener(RECEIPT_EVENT, refresh);
+    return () => window.removeEventListener(RECEIPT_EVENT, refresh);
+  }, [ownerId, producer]);
+
+  useLayoutEffect(() => {
     const scope = new AbortController();
     controller.current = scope;
     inFlight.current = false;
-    setRows([]); setProducerRows([]); setReceipt(null); setMore(false); setError(''); setLoading(true); setBusy(false);
+    setRows([]); setSourceErrors([]); setProducerRows([]); setReceipt(null); setMore(false); setError(''); setLoading(true); setBusy(false);
     void (async () => {
       try {
         if (producer) {
           const needle = search.trim().toLocaleLowerCase('es-CL');
           const academic: ProducerHistoryRow[] = (academicRows ?? []).filter(r => {
             const active = r.active && Date.parse(r.expires_at) > Date.now();
-            return (filter === 'all' || (filter === 'active' && active) || (filter === 'expired' && !active)) && (!needle || [r.title, r.buyer_username ?? '', 'PP-TEST-'+r.order_id].some(v => v.toLocaleLowerCase('es-CL').includes(needle)));
+            return (filter === 'all' || (filter === 'active' && active) || (filter === 'expired' && !active && !r.revoked) || (filter === 'refunded' && r.revoked === true)) && (!needle || [r.title, r.buyer_username ?? '', 'PP-TEST-'+r.order_id].some(v => v.toLocaleLowerCase('es-CL').includes(needle)));
           }).map(r => ({ transaction_id: 'paypal-test-'+r.order_id, subscription_id: r.subscription_id, reference: 'PP-TEST-'+r.order_id,
             buyer_username: r.buyer_username ?? 'No disponible', amount_clp: r.amount_clp, academic: true,
-            state: r.active && Date.parse(r.expires_at) > Date.now() ? 'active' : 'expired', created_at: r.completed_at, fulfilled_at: r.completed_at,
+            state: r.revoked ? 'refunded' : r.active && Date.parse(r.expires_at) > Date.now() ? 'active' : 'expired', created_at: r.completed_at, fulfilled_at: r.completed_at,
             snapshot_available: true, can_recover: false,
             snapshot: { detalle: r.title, descripcion: r.description ?? '', beneficios: r.benefits ?? [], precio: r.amount_clp },
             period: { starts_at: r.completed_at, expires_at: r.expires_at, active: r.active && Date.parse(r.expires_at) > Date.now(), duration_count: r.duration_count ?? 0, duration_unit: r.duration_unit ?? '' } }));
@@ -76,8 +94,33 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
             setProducerRows(merged.slice((page-1)*20,page*20)); setMore(merged.length>page*20);
           }
         } else {
-          const data = await DjangoApi.subscriptionHistory(ownerId, page, scope.signal);
-          scope.signal.throwIfAborted(); setRows(data.payments); setMore(data.has_more);
+          const signal = scope.signal;
+          const results = await Promise.allSettled([
+            collectHistoryPages<HistoryRow>(async p => {
+              const data = await DjangoApi.subscriptionHistory(ownerId, p, signal);
+              return { rows: data.payments.map(row => ({kind: 'standard' as const, key: `standard:${row.transaction_id}`, time: row.created_at, row})), more: data.has_more };
+            }, signal),
+            collectHistoryPages<HistoryRow>(async p => {
+              const data = await fetchAcademicPage(ownerId, p, false, {signal});
+              if (!data) throw new Error('Consulta académica no disponible.');
+              return { rows: data.subscriptions.map(row => ({kind: 'academic' as const, key: `academic:${row.order_id}`, time: row.completed_at, row})), more: data.has_more };
+            }, signal),
+            collectHistoryPages<HistoryRow>(async p => {
+              const data = await getRecords(ownerId, 'history', p, {signal});
+              if (!('results' in data)) throw new Error('Historial no verificable.');
+              return { rows: data.results.map(row => ({kind: 'paypal-history' as const, key: `paypal-history:${row.order_id}`, time: row.captured_at, row})), more: data.has_next };
+            }, signal),
+          ]);
+          signal.throwIfAborted();
+          const names = ['historial estándar', 'PayPal Sandbox TEST', 'registros históricos PayPal'];
+          const failures: string[] = [];
+          const all: HistoryRow[] = [];
+          results.forEach((result, i) => {
+            if (result.status === 'fulfilled') all.push(...result.value);
+            else failures.push(`No se pudo verificar ${names[i]}.`);
+          });
+          const view = paginateHistory(all, page, 20);
+          setSourceErrors(failures); setRows(view.rows); setMore(view.more);
         }
       } catch (cause) {
         if (!scope.signal.aborted) setError(cause instanceof Error ? cause.message : 'No fue posible consultar el historial.');
@@ -150,14 +193,14 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
                 <div className="min-w-0 flex-1 space-y-2">
                   <h4 className="break-words text-lg font-semibold text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</h4>
                   {'buyer_username' in row && <p className="break-words text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-sky-400/25 bg-sky-400/10 text-sky-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{labels[row.state] ?? 'Requiere revisión'}{row.academic ? ' · PayPal TEST' : ''}</span>
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-red-400/25 bg-red-400/10 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{row.academic && row.state === 'refunded' ? 'Revocada' : labels[row.state] ?? 'Requiere revisión'}{row.academic ? ' · PayPal TEST' : ''}</span>
                 </div>
                 <div className="min-w-0 sm:text-right">
                   <p className="text-xs text-zinc-400">{row.academic ? 'Importe ficticio (TEST)' : 'Importe contratado'}</p>
                   <p className="break-words text-xl font-bold tabular-nums text-amber-300">{amountLabel(row.amount_clp)}</p>
                 </div>
               </div>
-              {row.state === 'refunded' && <p className="mt-3 text-sm text-sky-300">Devolución confirmada. Los beneficios de esta contratación ya no están vigentes.</p>}
+              {row.state === 'refunded' && <p className="mt-3 text-sm text-red-300">{row.academic ? 'Devolución académica simulada confirmada.' : 'Devolución confirmada.'} Los beneficios de esta contratación ya no están vigentes.</p>}
               <dl className="grid min-w-0 grid-cols-1 gap-3 py-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 <div className="min-w-0"><dt className="text-xs text-zinc-500">Referencia</dt><dd className="mt-1 break-all text-zinc-200">{row.reference}</dd></div>
                 <div><dt className="text-xs text-zinc-500">Operación</dt><dd className="mt-1 text-zinc-200">{dateLabel(row.created_at)}</dd></div>
@@ -186,14 +229,33 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
   );
 
   return <section aria-label="Historial de pagos de membresías" className="col-span-full rounded-2xl border border-zinc-800 bg-[#14151f] p-5 space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-white">Historial de pagos de membresías</h3><button type="button" disabled={busy || loading} onClick={() => setRevision(value => value + 1)} className={buttonClass}>Actualizar historial</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg font-bold text-white">Historial de pagos de membresías</h3><button type="button" disabled={busy || loading} onClick={() => { setPage(1); setRevision(value => value + 1); }} className={buttonClass}>Actualizar historial</button></div>
     {loading && <p role="status" className="text-zinc-300">Cargando historial...</p>}
     {error && <p role="alert" className="text-red-300">{error}</p>}
     {notice && <div role="status" className="text-green-300 text-sm space-y-2"><p>{notice}</p><button type="button" onClick={() => window.location.reload()} className={buttonClass}>Actualizar perfil</button></div>}
-    {!loading && !error && rows.length === 0 && <p className="text-zinc-400">No hay operaciones para mostrar.</p>}
-    {rows.map(row => <article key={row.transaction_id} className="rounded-xl border border-zinc-800 p-4 space-y-3">
-      <ContractDetails row={row}/>
-      <div className="flex flex-wrap gap-2">{row.period && row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(row, false)} className={buttonClass}>Ver comprobante</button>}{row.can_recover && row.state !== 'refunded' && <button type="button" disabled={busy} onClick={() => void act(row, true)} className={buttonClass}>Recuperar pago</button>}</div>
+    {sourceErrors.length > 0 && <div role="alert" className="rounded-xl border border-amber-500/40 p-3 text-sm text-amber-300"><p>Historial parcial: algunas fuentes no están disponibles.</p>{sourceErrors.map(message => <p key={message}>{message}</p>)}</div>}
+    {!loading && !error && sourceErrors.length === 0 && rows.length === 0 && <p className="text-zinc-400">No hay operaciones para mostrar.</p>}
+    {rows.map(item => <article key={item.key} className="rounded-xl border border-zinc-800 p-4 space-y-3">
+      {item.kind === 'standard' ? <>
+        <p className="text-xs font-semibold text-zinc-400">Registro estándar de suscripción</p>
+        <ContractDetails row={item.row}/>
+        <div className="flex flex-wrap gap-2">{item.row.period && item.row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(item.row, false)} className={buttonClass}>Ver comprobante</button>}{item.row.can_recover && item.row.state !== 'refunded' && <button type="button" disabled={busy} onClick={() => void act(item.row, true)} className={buttonClass}>Recuperar pago</button>}</div>
+      </> : item.kind === 'academic' ? <>
+        <p className="text-xs font-semibold text-amber-300">PayPal Sandbox · TEST</p>
+        <div className="flex flex-wrap justify-between gap-2"><strong className="text-white break-words">{item.row.title}</strong><span className={item.row.revoked ? 'text-red-300' : item.row.active && Date.parse(item.row.expires_at) > Date.now() ? 'text-emerald-300' : 'text-amber-300'}>{item.row.revoked ? 'Revocada' : item.row.active && Date.parse(item.row.expires_at) > Date.now() ? 'Vigente' : 'Vencida'}</span></div>
+        <p>Importe ficticio: {amountLabel(item.row.amount_clp)}</p>
+        <p>Operación: {dateLabel(item.row.completed_at)} · {item.row.revoked ? 'Vencimiento original' : 'Vencimiento'}: {dateLabel(item.row.expires_at)}</p>
+        <details className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300"><summary className="cursor-pointer font-semibold">Consultar registro TEST</summary><p className="mt-2 break-all">Referencia: PP-TEST-{item.row.order_id}</p>{item.row.duration_count && item.row.duration_unit && <p>Duración: {item.row.duration_count} {item.row.duration_unit === 'anios' ? (item.row.duration_count === 1 ? 'año' : 'años') : (item.row.duration_count === 1 ? 'mes' : 'meses')}</p>}{item.row.benefits?.map((benefit, i) => <p key={i} className="break-words">{benefit}</p>)}</details>
+        {item.row.revoked && <p className="text-sm text-red-300">Devolución académica simulada confirmada. Beneficios revocados.</p>}
+        <p className="text-xs text-zinc-400">Registro académico. Sin dinero real ni validez comercial.</p>
+      </> : <>
+        <p className="text-xs font-semibold text-zinc-400">PayPal · registro histórico</p>
+        <h4 className="font-semibold text-white break-words">{item.row.contract.detalle}</h4>
+        <p>{amountLabel(item.row.amount_clp)} / {new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(item.row.amount_minor/100)} USD</p>
+        <p>{item.row.refund_confirmed ? 'Devolución confirmada' : item.row.contract_eligible ? 'Dentro del período contractual, sin devolución confirmada' : 'Fuera del período contractual'}</p>
+        <p>Inicio: {dateLabel(item.row.starts_at)} · Vencimiento: {dateLabel(item.row.expires_at)}</p>
+        <details className="rounded-lg border border-zinc-700 p-3 text-sm text-zinc-300"><summary className="cursor-pointer font-semibold">Comprobante interno de suscripción</summary><p className="mt-2 break-all">Referencia: {item.row.receipt_id}</p><p>Captura: {dateLabel(item.row.captured_at)}</p><p>Tasa original: {item.row.exchange_rate_clp_per_usd} CLP/USD</p><p className="break-words">{item.row.contract.descripcion}</p><p>Duración: {item.row.contract.duracion_cantidad} {item.row.contract.duracion_unidad === 'anios' ? 'años' : 'meses'}</p>{item.row.contract.beneficios.map((b,i) => <p key={i} className="break-words">{b}</p>)}{item.row.refund_confirmed_at && <p>Devolución: {dateLabel(item.row.refund_confirmed_at)}</p>}<p className="text-zinc-400">Registro interno; no constituye documento tributario.</p></details>
+      </>}
     </article>)}
     {receipt && <section aria-label="Comprobante de contratación" className="rounded-xl border border-amber-500/40 p-4 space-y-3"><h4 className="font-bold text-white">Comprobante de contratación</h4><p className="text-xs text-zinc-400">Comprobante interno; no es una factura tributaria.</p><ContractDetails row={receipt}/><button type="button" onClick={() => setReceipt(null)} className={buttonClass}>Cerrar comprobante</button></section>}
     <div className="flex items-center justify-between"><button type="button" disabled={page <= 1 || loading || busy} onClick={() => setPage(value => value - 1)} className={buttonClass}>Anterior</button><span className="text-sm text-zinc-400">Página {page}</span><button type="button" disabled={!more || loading || busy || page >= 1000} onClick={() => setPage(value => value + 1)} className={buttonClass}>Siguiente</button></div>

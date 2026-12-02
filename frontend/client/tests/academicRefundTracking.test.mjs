@@ -1,0 +1,9 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {validateAcademicRefunds,getAcademicRefunds} from '../src/academicRefundTracking.mjs';
+const row={request_id:1,report_id:2,order_id:'00000000-0000-4000-8000-000000000001',title:'Plan TEST',amount_clp:5000,amount_minor:500,currency:'USD',status:'PENDING',requested_at:'2026-12-02T12:00:00Z',confirmed_at:null};
+const payload=()=>({owner_id:'1',role:'artist',provider:'PAYPAL',environment:'TEST',simulation:true,page:1,has_more:false,refunds:[{...row}]});
+test('pending and simulated confirmation',()=>{const x=payload();assert.equal(validateAcademicRefunds(x,'1','artist',1),x);x.refunds[0].status='SIMULATED_CONFIRMED';x.refunds[0].confirmed_at='2026-12-02T13:00:00Z';assert.equal(validateAcademicRefunds(x,'1','artist',1),x);});
+test('wrong identity, role and LIVE rejected',()=>{for(const change of [{owner_id:'2'},{role:'producer'},{environment:'LIVE'},{simulation:false}])assert.throws(()=>validateAcademicRefunds({...payload(),...change},'1','artist',1));});
+test('provider confirmation and duplicate records rejected',()=>{const x=payload();x.refunds[0].status='CONFIRMED';assert.throws(()=>validateAcademicRefunds(x,'1','artist',1));const y=payload();y.refunds.push({...row});assert.throws(()=>validateAcademicRefunds(y,'1','artist',1));});
+test('read only fetch uses session owner and abort',async()=>{const c=new AbortController();let called=0;const fake=async(url,options)=>{called++;assert.match(url,/academic\/refunds/);assert.equal(options.method,'GET');assert.equal(options.headers['X-Report-Owner'],'1');return new Response(JSON.stringify(payload()),{headers:{'content-type':'application/json'}});};await getAcademicRefunds('1','artist',1,{fetchImpl:fake,signal:c.signal});c.abort();await assert.rejects(()=>getAcademicRefunds('1','artist',1,{fetchImpl:fake,signal:c.signal}));assert.equal(called,1);});

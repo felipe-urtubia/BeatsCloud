@@ -99,6 +99,27 @@ def verified_test_evidence(order, *, owner_id, now):
     return result
 
 
+def academic_subscription_state(order, *, now, expiry):
+    """Return (active, revoked) from the exact persisted academic order."""
+    if not (order.kind == 'SUBSCRIPTION' and order.status == 'TEST_COMPLETED'
+            and order.sandbox_completed_at is not None
+            and order.sandbox_completed_at <= now):
+        return False, False
+    from .models import AcademicSubscriptionRefundConfirmation
+    revoked = AcademicSubscriptionRefundConfirmation.objects.filter(
+        request__order_id=order.pk,
+        request__order__buyer_id=order.buyer_id,
+        request__order__subscription_id=order.subscription_id,
+        created_at__gte=order.sandbox_completed_at,
+        created_at__lte=now,
+    ).exists()
+    return now < expiry and not revoked, revoked
+
+
+def academic_subscription_is_active(order, *, now, expiry):
+    return academic_subscription_state(order, now=now, expiry=expiry)[0]
+
+
 def academic_orders_for(user, *, now=None):
     """Internal read-only service. Not routed; activation remains blocked by 10J.1."""
     from django.core.exceptions import ValidationError
@@ -124,7 +145,7 @@ def academic_orders_for(user, *, now=None):
                 expiry = calculate_subscription_expiry(order.sandbox_completed_at,
                     terms['duracion_cantidad'], terms['duracion_unidad'])
                 row['expires_at'] = expiry.isoformat()
-                row['active'] = order.sandbox_completed_at <= now < expiry
+                row['active'], row['revoked'] = academic_subscription_state(order, now=now, expiry=expiry)
         except (EvidenceError, ValidationError, ValueError, TypeError, KeyError, OverflowError):
             continue
         results.append(row)

@@ -1,6 +1,5 @@
 import { SubscriptionHistoryDDPB62 } from './SubscriptionHistoryDDPB62';
-import { SubscriptionObligations } from './SubscriptionObligations';
-import { PayPalRecords } from './PayPalRecords7B';
+import { ArtistMembershipObligations } from './ArtistMembershipObligations';
 import { fetchAcademicPage } from '../paypalAcademicReceipts.mjs';
 import type { AcademicPurchase } from '../paypalAcademicReceipts.mjs';
 import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
@@ -36,6 +35,9 @@ import { djangoId, mapLicense, mapTrack } from '../api/mappers';
 interface ArtistProfilePageProps {
   artistId?: string;
   initialTab?: 'compras' | 'favoritos' | 'membresias';
+  onSelectTab?: (tab: 'compras' | 'favoritos' | 'membresias') => void;
+  purchaseConfirmation?: React.ReactNode;
+  membershipConfirmation?: React.ReactNode;
   onOpenTrackDetail: (trackId: string) => void;
   onNavigateCatalog: () => void;
 }
@@ -43,6 +45,9 @@ interface ArtistProfilePageProps {
 export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
   artistId,
   initialTab = 'compras',
+  onSelectTab,
+  purchaseConfirmation,
+  membershipConfirmation,
   onOpenTrackDetail,
   onNavigateCatalog,
 }) => {
@@ -66,6 +71,10 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'compras' | 'favoritos' | 'membresias'>(initialTab);
+  const selectTab = (tab: 'compras' | 'favoritos' | 'membresias') => {
+    if (onSelectTab) onSelectTab(tab);
+    else setActiveTab(tab);
+  };
   const [isEditingBio, setIsEditingBio] = useState(false);
   const [viewingContract, setViewingContract] = useState<LicenseContract | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
@@ -161,7 +170,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
       ? period.active && Date.parse(period.expires_at) > Date.now()
       : Boolean(currentUser?.subscriptions?.includes(id));
 
-    return { id, sub, period, active };
+    return { id, sub, period, active, revoked: period?.revoked === true && !active };
   }).filter((item) => item.sub || item.period);
 
   const activeSubs = membershipRows.filter((item) => item.active);
@@ -334,7 +343,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
         {/* Tabs */}
         <div className="flex border-b border-[#1b2030] mt-8 gap-6 text-xs font-mono font-bold">
           <button
-            onClick={() => setActiveTab('compras')}
+            onClick={() => selectTab('compras')}
             className={`pb-3 transition-all relative ${
               activeTab === 'compras' ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
             }`}
@@ -345,7 +354,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
             )}
           </button>
           <button
-            onClick={() => setActiveTab('favoritos')}
+            onClick={() => selectTab('favoritos')}
             className={`pb-3 transition-all relative ${
               activeTab === 'favoritos' ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
             }`}
@@ -356,7 +365,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
             )}
           </button>
           <button
-            onClick={() => setActiveTab('membresias')}
+            onClick={() => selectTab('membresias')}
             className={`pb-3 transition-all relative ${
               activeTab === 'membresias' ? 'text-amber-400' : 'text-zinc-400 hover:text-white'
             }`}
@@ -368,6 +377,8 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
           </button>
         </div>
 
+        {isOwner && !isSwitchingAccount && activeTab === 'compras' && purchaseConfirmation}
+        {isOwner && !isSwitchingAccount && activeTab === 'membresias' && membershipConfirmation}
         {/* Tab 1: Purchased Tracks */}
         {activeTab === 'compras' && (
           <div className="mt-6 space-y-3">
@@ -570,11 +581,7 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
         {/* Tab 3: Subscriptions */}
         {activeTab === 'membresias' && isOwner && (
           <div className="mt-6 space-y-4">
-            {reportOwnerId && <SubscriptionHistoryDDPB62 key={reportOwnerId} ownerId={reportOwnerId} />}
-            {reportOwnerId && <SubscriptionObligations key={'obligations-' + reportOwnerId} ownerId={reportOwnerId} />}
-            {reportOwnerId && <PayPalRecords key={'paypal-history-'+reportOwnerId} ownerId={reportOwnerId} kind="history" />}
-            {reportOwnerId && <PayPalRecords key={'paypal-obligations-'+reportOwnerId} ownerId={reportOwnerId} kind="artist" />}
-            <SubscriptionReportScope ownerId={reportOwnerId}>
+            <SubscriptionReportScope ownerId={reportOwnerId} compact>
             <h3 className="text-lg font-bold text-white">
               Mis membresías
             </h3>
@@ -583,12 +590,40 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
               Consulta tus servicios contratados, condiciones y fechas de vencimiento.
             </p>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-xl border border-emerald-500/20 bg-[#0e111a] p-4">
+                <p className="text-xs text-zinc-400">Vigentes</p>
+                <p className="mt-1 text-2xl font-black text-emerald-400">
+                  {activeSubs.length}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-amber-400/20 bg-[#0e111a] p-4">
+                <p className="text-xs text-zinc-400">Vencidas</p>
+                <p className="mt-1 text-2xl font-black text-amber-400">
+                  {membershipRows.filter(item => !item.active && !item.revoked).length}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-red-400/20 bg-[#0e111a] p-4">
+                <p className="text-xs text-zinc-400">Revocadas</p>
+                <p className="mt-1 text-2xl font-black text-red-400">{membershipRows.filter(item => item.revoked).length}</p>
+              </div>
+
+              <div className="rounded-xl border border-[#1b2030] bg-[#0e111a] p-4">
+                <p className="text-xs text-zinc-400">Total de planes contratados</p>
+                <p className="mt-1 text-2xl font-black text-white">
+                  {membershipRows.length}
+                </p>
+              </div>
+            </div>
+
             {membershipRows.length === 0 ? (
               <div className="bg-[#0e111a] border border-[#1b2030] rounded-2xl p-8 text-center text-sm text-zinc-400">
                 Todavía no tienes membresías contratadas.
               </div>
             ) : (
-              membershipRows.map(({ id, sub, period, active }) => {
+              membershipRows.map(({ id, sub, period, active, revoked }) => {
                 const contract = period?.contract;
                 const producer = users.find((u) => u.id === sub?.producerId);
                 const amount = period?.amount_clp !== undefined
@@ -611,9 +646,9 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                       <span className={`h-fit rounded-full px-3 py-1 text-xs font-bold ${
                         active
                           ? 'bg-emerald-500/20 text-emerald-400'
-                          : 'bg-amber-500/20 text-amber-400'
+                          : revoked ? 'bg-red-500/20 text-red-300' : 'bg-amber-500/20 text-amber-400'
                       }`}>
-                        {active ? 'Vigente' : 'Vencida'}{period?.provider === 'PAYPAL' && period.environment === 'TEST' ? ' · PayPal TEST' : ''}
+                        {active ? 'Vigente' : revoked ? 'Revocada' : 'Vencida'}{period?.provider === 'PAYPAL' && period.environment === 'TEST' ? ' · PayPal TEST' : ''}
                       </span>
                     </div>
 
@@ -636,12 +671,13 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                         </div>
 
                         <div>
-                          <p className="text-xs text-zinc-500">Fecha de vencimiento</p>
+                          <p className="text-xs text-zinc-500">{revoked ? 'Fecha de vencimiento original' : 'Fecha de vencimiento'}</p>
                           {new Date(period.expires_at).toLocaleDateString('es-CL')}
                         </div>
                       </div>
                     )}
 
+                    {revoked && <p className="text-sm text-red-300">{period?.provider === 'PAYPAL' && period.environment === 'TEST' ? 'Membresía revocada por devolución académica confirmada.' : 'Membresía revocada por devolución confirmada.'} Los beneficios ya no están disponibles.</p>}
                     {contract ? (
                       <div className="space-y-3">
                         {contract.descripcion && (
@@ -650,9 +686,10 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                           </p>
                         )}
 
+                        {!active && contract.beneficios.length > 0 && <p className="text-xs text-zinc-400">Beneficios originales del contrato (sin acceso vigente)</p>}
                         {contract.beneficios.map((benefit, index) => (
                           <div key={index} className="flex items-start gap-2 text-sm text-zinc-300">
-                            <CheckCircle className="h-4 w-4 mt-0.5 shrink-0 text-emerald-400" />
+                            <CheckCircle className={`h-4 w-4 mt-0.5 shrink-0 ${active ? 'text-emerald-400' : 'text-zinc-500'}`} />
                             <span className="break-words min-w-0">{benefit}</span>
                           </div>
                         ))}
@@ -674,7 +711,12 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
                     <p className="text-xs text-zinc-500">
                       No se realizan cobros automáticos.
                     </p>
-                    {reportOwnerId && period && !(period.provider === 'PAYPAL' && period.environment === 'TEST') && (
+                    {reportOwnerId && period?.provider === 'PAYPAL' && period.environment === 'TEST' && (
+                      <p className="text-xs text-zinc-400">
+                        Reporte académico de prueba. No genera multas ni devoluciones comerciales.
+                      </p>
+                    )}
+                    {reportOwnerId && period && (
                       <SubscriptionReportForm
                         key={`${reportOwnerId}:${id}`}
                         membershipId={id}
@@ -690,6 +732,37 @@ export const ArtistProfilePage: React.FC<ArtistProfilePageProps> = ({
               })
             )}
             </SubscriptionReportScope>
+
+            {reportOwnerId && (
+              <div key={reportOwnerId} className="space-y-3">
+                <details className="rounded-2xl border border-[#1b2030] bg-[#0e111a] p-4">
+                  <summary className="cursor-pointer font-bold text-white">
+                    Historial de pagos de membresías
+                    <span className="block mt-1 text-xs font-normal text-zinc-400">
+                      Webpay y PayPal Sandbox
+                    </span>
+                  </summary>
+
+                  <div className="mt-4 space-y-3">
+                    {reportOwnerId && <SubscriptionHistoryDDPB62 key={reportOwnerId} ownerId={reportOwnerId} />}
+
+                  </div>
+                </details>
+
+                <details className="rounded-2xl border border-[#1b2030] bg-[#0e111a] p-4">
+                  <summary className="cursor-pointer font-bold text-white">
+                    Seguimiento de devoluciones
+                    <span className="block mt-1 text-xs font-normal text-zinc-400">
+                      Consulta devoluciones y obligaciones registradas
+                    </span>
+                  </summary>
+
+                  <div className="mt-4 space-y-3">
+                    {reportOwnerId && <ArtistMembershipObligations key={reportOwnerId} ownerId={reportOwnerId} />}
+                  </div>
+                </details>
+              </div>
+            )}
           </div>
         )}
       </div>

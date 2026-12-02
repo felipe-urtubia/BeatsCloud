@@ -1651,12 +1651,30 @@ def carrito(request):
 
     return render(request, 'app/carrito.html', context)
 
-def _respuesta_retorno_webpay(request, resultado):
+def _respuesta_retorno_webpay(request, resultado, *, membership=False, order=None):
     if request.GET.get('spa') != '1':
         return None
     frontend_url = settings.FRONTEND_URL.rstrip('/')
+    if membership and resultado == 'exito':
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+        target = urlsplit(frontend_url)
+        reserved = {'pago', 'estado', 'orden', 'subscription_transaction',
+                    'tab', 'profile_section', 'profile', 'track', 'resource'}
+        query = [(k, v) for k, v in parse_qsl(target.query, keep_blank_values=True)
+                 if k not in reserved]
+        if order is not None and order.pk and order.buy_order:
+            query.extend([('pago', 'exito'), ('orden', order.buy_order),
+                          ('subscription_transaction', str(order.pk)),
+                          ('tab', 'perfil'), ('profile_section', 'membresias')])
+        else:
+            query.append(('pago', 'revision'))
+        response = HttpResponseRedirect(urlunsplit((target.scheme, target.netloc,
+            target.path, urlencode(query), target.fragment)))
+        response['Cache-Control'] = 'no-store, private'
+        return response
     separador = '&' if '?' in frontend_url else '?'
-    return HttpResponseRedirect(f'{frontend_url}{separador}pago={resultado}')
+    destino = f'{frontend_url}{separador}pago={resultado}'
+    return HttpResponseRedirect(destino)
 
 
 @csrf_exempt
@@ -1692,7 +1710,7 @@ def exito(request):
 
     if conciliacion.outcome == OUTCOME_ALREADY_FULFILLED:
         return _respuesta_retorno_webpay(
-            request, 'exito'
+            request, 'exito', membership=True, order=conciliacion.order
         ) or render(request, 'app/exito.html')
 
     if conciliacion.outcome == OUTCOME_CANCELLED:
@@ -1720,7 +1738,7 @@ def exito(request):
         return retorno_revision()
 
     return _respuesta_retorno_webpay(
-        request, 'exito'
+        request, 'exito', membership=True, order=conciliacion.order
     ) or render(request, 'app/exito.html')
 
 

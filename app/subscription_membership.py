@@ -79,10 +79,12 @@ def subscription_periods(user_id, now=None):
 
         expires_at = payment_expiry(payment)
 
+        refunded = is_subscription_refunded(payment, now)
         periods[plan_id] = {
             "starts_at": payment.fulfilled_at,
             "expires_at": expires_at,
-            "active": now < expires_at and not is_subscription_refunded(payment, now),
+            "active": now < expires_at and not refunded,
+            "revoked": refunded,
             "duration_count": payment.suscripcion_duracion_cantidad,
             "duration_unit": payment.suscripcion_duracion_unidad,
             "contract": payment.suscripcion_snapshot or None,
@@ -146,8 +148,10 @@ def _paypal_subscription_periods(user_id, now, plan_id=None):
         snapshot = order.subscription_snapshot
         start = order.commercial_fulfilled_at
         expiry = calculate_subscription_expiry(start, snapshot["duracion_cantidad"], snapshot["duracion_unidad"])
+        refunded = paypal_refund_confirmed_at(order, now) is not None
         periods[order.subscription_id] = {
-            "starts_at": start, "expires_at": expiry, "active": now < expiry and paypal_refund_confirmed_at(order, now) is None,
+            "starts_at": start, "expires_at": expiry, "active": now < expiry and not refunded,
+            "revoked": refunded,
             "duration_count": snapshot["duracion_cantidad"],
             "duration_unit": snapshot["duracion_unidad"],
             "contract": snapshot, "amount_clp": str(order.amount_clp),

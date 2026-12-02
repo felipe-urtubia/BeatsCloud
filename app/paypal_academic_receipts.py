@@ -56,7 +56,7 @@ def receipt_rows(user, *, now=None, page=1, page_size=20):
         else:
             snapshot=row['snapshot']
             subscriptions.append(dict(common, subscription_id=row['subscription_id'], title=snapshot['detalle'],
-                expires_at=row['expires_at'], active=row['active'],
+                expires_at=row['expires_at'], active=row['active'], revoked=row.get('revoked', False),
                 duration_count=snapshot['duracion_cantidad'], duration_unit=snapshot['duracion_unidad'],
                 benefits=snapshot['beneficios'] if row['active'] else [],
                 commercial_validity=False))

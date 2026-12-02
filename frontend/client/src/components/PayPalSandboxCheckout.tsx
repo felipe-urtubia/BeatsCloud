@@ -63,7 +63,9 @@ export function PayPalCheckoutPanel({owner,kind,amount,allowed,subscription}: {o
   </section>;
 }
 
-function PendingOrder({owner}: {owner:string}) {
+export type ConfirmedSandboxPayment = { ownerId: string; kind: 'CART' | 'SUBSCRIPTION'; orderId: string; amountClp: number };
+
+function PendingOrder({owner,onComplete}: {owner:string;onComplete?: (payment: ConfirmedSandboxPayment) => void}) {
   const scope=useScope(); const journal=usePayPalJournal(owner);
   const [order,setOrder]=useState<Order|null>(null); const [message,setMessage]=useState(''); const [busy,setBusy]=useState(false);
   const busyRef=useRef(false);
@@ -87,14 +89,25 @@ function PendingOrder({owner}: {owner:string}) {
         checked=validateOrder(await api.status(entry.order_id),entry);
       }
       signal.throwIfAborted();setOrder(checked);
-      if(checked.test_completed){setMessage('Pago Sandbox confirmado. Sin dinero real ni entrega comercial.');window.dispatchEvent(new Event(RECEIPT_EVENT));}
+      if(checked.test_completed){
+        setMessage('Pago Sandbox confirmado. Sin dinero real ni entrega comercial.');
+        window.dispatchEvent(new Event(RECEIPT_EVENT));
+        if(onComplete && checked.status==='TEST_COMPLETED' && checked.environment==='TEST' && checked.kind===entry.kind && checked.amount_clp===entry.amount_clp){
+          clearJournal(entry);setMessage('');setOrder(null);
+          onComplete({ownerId:owner,kind:checked.kind,orderId:checked.order_id,amountClp:checked.amount_clp});
+        }
+      }
       else if(checked.status==='CANCELLED'){clearJournal(entry);setMessage('Orden cancelada por el servidor.');}
       else setMessage('La orden aún no está completada. No repitas el pago.');
     }catch{if(!signal.aborted){setOrder(null);setMessage(errorText);}}
     finally{busyRef.current=false;if(!signal.aborted)setBusy(false);}
   };
   const current=order?.order_id===entry?.order_id ? order : null;
-  const finish=()=>{if(entry && current?.test_completed){try{clearJournal(entry);window.location.reload();}catch{setMessage(errorText);}}};
+  const finish=()=>{if(entry && current?.test_completed && current.status==='TEST_COMPLETED' && current.environment==='TEST' && current.kind===entry.kind && current.amount_clp===entry.amount_clp){try{
+    clearJournal(entry);setMessage('');setOrder(null);
+    if(onComplete) onComplete({ownerId:owner,kind:current.kind,orderId:current.order_id,amountClp:current.amount_clp});
+    else window.location.reload();
+  }catch{setMessage(errorText);}}};
   if(!journal.pending && !message)return null;
   return <section aria-label="Estado de orden PayPal Sandbox" className="mb-4 rounded-xl border border-amber-400/40 bg-zinc-900 p-4 space-y-2 text-sm text-zinc-200">
     <h3 className="font-bold">{current?.test_completed ? 'Orden PayPal Sandbox completada' : 'Orden PayPal Sandbox pendiente'}</h3>
@@ -107,14 +120,14 @@ function PendingOrder({owner}: {owner:string}) {
       {current?.attempt && current.attempt.status==='REVIEW_REQUIRED' && !current.test_completed && <button type="button" className={buttonClass} disabled={busy} onClick={()=>void action('recover')}>Recuperar pago</button>}
       {current?.status==='REVIEW_REQUIRED' && current.attempt?.status==='CAPTURED' && <button type="button" className={buttonClass} disabled={busy} onClick={()=>void action('complete')}>Registrar comprobante Sandbox</button>}
       {current?.test_completed && <p role="status">Pago de prueba registrado: {usd(current.attempt!.amount_minor)} USD. No se emitió licencia comercial.</p>}
-      {current?.test_completed && <button type="button" className={buttonClass} disabled={busy} onClick={finish}>Cerrar comprobante de prueba</button>}
+      {current?.test_completed && <button type="button" className={buttonClass} disabled={busy} onClick={finish}>Ir a mis compras o membresías</button>}
     </div>}
     {message && <p role="status">{message}</p>}
   </section>;
 }
 
-export function PayPalPendingOrder(){
+export function PayPalPendingOrder({onComplete}: {onComplete?: (payment: ConfirmedSandboxPayment) => void} = {}){
   const {currentUser,configuredMode,isSwitchingAccount}=useApp();
   if(configuredMode!=='hybrid'||isSwitchingAccount||currentUser?.role!=='artista'||currentUser.hasProfile!==true)return null;
-  return <PendingOrder key={currentUser.id} owner={currentUser.id}/>;
+  return <PendingOrder key={currentUser.id} owner={currentUser.id} onComplete={onComplete}/>;
 }

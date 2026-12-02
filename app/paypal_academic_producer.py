@@ -1,5 +1,5 @@
 """Read-only TEST records, restricted to the producer's current catalog."""
-from .paypal_academic_evidence import verified_test_evidence, EvidenceError
+from .paypal_academic_evidence import verified_test_evidence, EvidenceError, academic_subscription_state
 
 
 def producer_projection(row, *, tracks, plans, exact_sale):
@@ -16,7 +16,8 @@ def producer_projection(row, *, tracks, plans, exact_sale):
                     amount_clp=line['amount_clp']))
     elif row['kind'] == 'SUBSCRIPTION' and row['subscription_id'] in plans:
         memberships.append(dict(common, subscription_id=row['subscription_id'], title=row['snapshot']['detalle'],
-            amount_clp=row['amount_clp'], expires_at=row['expires_at'], active=row['active']))
+            amount_clp=row['amount_clp'], expires_at=row['expires_at'], active=row['active'],
+            revoked=row.get('revoked', False)))
     return sales, memberships
 
 
@@ -47,7 +48,8 @@ def producer_receipts(profile, *, page, now):
             if row['kind'] == 'SUBSCRIPTION':
                 snapshot = row['snapshot']
                 expiry = calculate_subscription_expiry(order.sandbox_completed_at, snapshot['duracion_cantidad'], snapshot['duracion_unidad'])
-                row.update(expires_at=expiry.isoformat(), active=now<expiry)
+                active, revoked = academic_subscription_state(order, now=now, expiry=expiry)
+                row.update(expires_at=expiry.isoformat(), active=active, revoked=revoked)
             def exact_sale(line):
                 return Venta.objects.filter(pk=line['venta_id'], usuario_id__user_id=order.buyer_id,
                     track_id=line['track_id'], track__usuario_id=profile.pk,

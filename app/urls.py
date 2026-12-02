@@ -335,3 +335,6 @@ urlpatterns += [
 from . import paypal_academic_receipts_api as _academic_receipts
 urlpatterns += [path('api/payments/paypal/academic/receipts/', _academic_receipts.receipts_api, name='api_ddpb90_academic_receipts')]
 urlpatterns += [path('api/payments/paypal/academic/producer-receipts/', _academic_receipts.producer_receipts_api, name='api_ddpb90_academic_producer_receipts')]
+
+from .paypal_academic_refund_tracking import academic_refunds_api
+urlpatterns += [path('api/payments/paypal/academic/refunds/', academic_refunds_api, name='api_ddpb90_academic_refunds')]

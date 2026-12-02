@@ -45,6 +45,8 @@ import {
   resolvePaymentReturn,
 } from '../api/webpayReturn.mjs';
 import type { WebpayReceipt } from '../api/webpayReturn.mjs';
+import { readSubscriptionReturn, resolveSubscriptionReturn } from '../api/subscriptionReturn.mjs';
+import type { VerifiedSubscriptionReturn } from '../api/subscriptionReturn.mjs';
 import { dismissNotification, enqueueNotification } from '../utils/notificationQueue.mjs';
 
 export type AppNotification = { id: number; kind: 'success' | 'error'; message: string };
@@ -172,6 +174,7 @@ interface AppContextType {
   paymentNotice: string | null;
   paymentReturnReady: boolean;
   paymentReceipt: WebpayReceipt | null;
+  membershipPaymentReceipt: VerifiedSubscriptionReturn | null;
   authNotice: string | null;
   clearAuthNotice: () => void;
   clearPaymentNotice: () => void;
@@ -291,6 +294,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [initialPaymentReturn] = useState(
     () => readPaymentReturn(window.location.href),
   );
+  const [initialSubscriptionReturn] = useState(() => readSubscriptionReturn(window.location.href));
+  const [membershipPaymentReceipt, setMembershipPaymentReceipt] = useState<VerifiedSubscriptionReturn | null>(null);
   const paymentRun = useRef(0);
 
   const clearPaymentNotice = () => {
@@ -298,6 +303,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPaymentNotice(null);
     setPaymentReturnReady(false);
     setPaymentReceipt(null);
+    setMembershipPaymentReceipt(null);
   };
   const [authNotice, setAuthNotice] = useState<string | null>(null);
 
@@ -562,7 +568,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const input = initialPaymentReturn;
 
-    if (!input) {
+    if (!input && !initialSubscriptionReturn) {
       void withSync(loadFromBackend).catch(() => {});
       return;
     }
@@ -581,6 +587,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       'Verificando el estado de tu operación Webpay...',
     );
 
+    if (initialSubscriptionReturn) {
+      const controller = new AbortController();
+      void resolveSubscriptionReturn(
+        initialSubscriptionReturn,
+        () => withSync(loadFromBackend),
+        (ownerId, transactionId, signal) => withSync(() => DjangoApi.subscriptionReceipt(ownerId, transactionId, signal)),
+        controller.signal,
+      ).then(result => {
+        if (controller.signal.aborted || paymentRun.current !== run) return;
+        if (result.receipt && authenticatedId.current !== result.receipt.ownerId) return;
+        setMembershipPaymentReceipt(result.receipt);
+        setPaymentNotice(result.notice);
+      });
+      return () => { controller.abort(); paymentRun.current += 1; };
+    }
+    if (!input) return;
     void resolvePaymentReturn(
       input,
       () => withSync(loadFromBackend),
@@ -2005,6 +2027,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           paymentReceipt && paymentReceipt.ownerId === currentUser?.id
             ? paymentReceipt.receipt
             : null,
+        membershipPaymentReceipt:
+          !isSwitchingAccount && membershipPaymentReceipt?.ownerId === currentUser?.id
+            ? membershipPaymentReceipt : null,
         authNotice,
         clearAuthNotice: () => setAuthNotice(null),
         clearPaymentNotice,

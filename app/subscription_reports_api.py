@@ -14,6 +14,7 @@ from .models import SubscriptionReport, Usuario
 from .subscription_membership import valid_subscription_payments
 from .paypal_subscription_records_api import _orders as paypal_subscription_orders
 from .subscription_report_origin import report_snapshot, report_started_at
+from .paypal_academic_report_origin import academic_report_order
 
 
 OPEN_STATUSES = (
@@ -265,6 +266,17 @@ def subscription_reports_api(request):
                 payment = None
             else:
                 alternate = None
+
+            academic = academic_report_order(
+                buyer_id=account.pk, subscription_id=subscription_id, now=now,
+            )
+            # Match the latest-contract rule used by the membership projection.
+            previous_start = (alternate.commercial_fulfilled_at if alternate is not None
+                              else payment.fulfilled_at if payment is not None else None)
+            if academic is not None and (
+                previous_start is None or academic.sandbox_completed_at > previous_start
+            ):
+                payment, alternate = None, academic
 
             if payment is None and alternate is None:
                 return _error(

@@ -27,6 +27,7 @@ export function makeProfileUrl(
   url.searchParams.delete('track');
   url.searchParams.delete('tab');
   url.searchParams.delete('resource');
+  url.searchParams.delete('profile_section');
   url.searchParams.set('profile', username);
   return `${url.pathname}${url.search}${url.hash}`;
 }
@@ -101,6 +102,26 @@ export function readPageNavigation(search: string): {
   return { tab, resource };
 }
 
+// Private artist section uses the existing profile route, not a public profile.
+export function readArtistProfileSection(search: string): 'compras' | 'membresias' {
+  const params = new URLSearchParams(search);
+  return readPageNavigation(search).tab === 'perfil' && !readNavigation(search).profileUsername &&
+    params.getAll('profile_section').length === 1 && params.get('profile_section') === 'membresias'
+    ? 'membresias' : 'compras';
+}
+
+export function makeArtistNavigationUrl(href: string, tab: string, resource: CatalogResource = 'all'): string {
+  const destination = makeTabUrl(href, tab === 'membresias' ? 'perfil' : tab, resource);
+  if (tab !== 'membresias') return destination;
+  const url = new URL(destination, href);
+  url.searchParams.set('profile_section', 'membresias');
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export function artistSidebarTab(tab: string, section: 'compras' | 'membresias', role?: string | null): string {
+  return tab === 'perfil' && section === 'membresias' && role === 'artista' ? 'membresias' : tab;
+}
+
 export function makeTabUrl(
   href: string, tab: string, resource: CatalogResource = 'all'
 ): string {
@@ -109,6 +130,7 @@ export function makeTabUrl(
   url.searchParams.delete('profile');
   url.searchParams.delete('track');
   url.searchParams.set('tab', normalized);
+  url.searchParams.delete('profile_section');
   if (normalized === 'catalogo' && resource !== 'all') {
     url.searchParams.set('resource', resource);
   } else {

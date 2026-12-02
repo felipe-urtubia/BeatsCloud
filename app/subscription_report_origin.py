@@ -9,5 +9,8 @@ def report_snapshot(report):
 
 def report_started_at(report):
     if report.payment_order_id is not None:
-        return report.payment_order.commercial_fulfilled_at
+        order = report.payment_order
+        if order.status == "TEST_COMPLETED":
+            return order.sandbox_completed_at
+        return order.commercial_fulfilled_at
     return report.payment.fulfilled_at

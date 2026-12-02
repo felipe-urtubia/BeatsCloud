@@ -269,6 +269,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   </button>
 
+                  {currentUser?.role === 'artista' && (
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange('membresias')}
+                      aria-current={currentTab === 'membresias' ? 'page' : undefined}
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                        currentTab === 'membresias'
+                          ? 'bg-amber-400/15 text-amber-400 border border-amber-400/30'
+                          : 'text-zinc-300 hover:text-white hover:bg-zinc-800/50'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 text-amber-400" />
+                      <span>Membresías VIP</span>
+                    </button>
+                  )}
+
                   <button
                     onClick={() => handleTabChange('favoritos')}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${

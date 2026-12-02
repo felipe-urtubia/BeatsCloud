@@ -94,9 +94,11 @@ export function useSubscriptionReports() {
 function PrivateReportScope({
   ownerId,
   children,
+  compact = false,
 }: {
   ownerId: string;
   children: React.ReactNode;
+  compact?: boolean;
 }) {
 
   const scopeRef = useRef<RequestScope | null>(null);
@@ -312,16 +314,38 @@ function PrivateReportScope({
   };
 
 
-  return (
-    <ReportContext.Provider
-      value={{
-        reports,
-        busy,
-        create,
-        refresh,
-      }}
-    >
+  const feedback = (
+    <>
+        {busy && (
+          <p
+            role="status"
+            className="text-xs text-zinc-400"
+          >
+            Procesando solicitud...
+          </p>
+        )}
 
+        {error && (
+          <p
+            role="alert"
+            className="text-sm text-red-400 break-words"
+          >
+            {error}
+          </p>
+        )}
+
+        {notice && (
+          <p
+            role="status"
+            className="text-sm text-emerald-400 break-words"
+          >
+            {notice}
+          </p>
+        )}
+    </>
+  );
+
+  const panel = (
       <section
         aria-label="Estado de los reportes"
         className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-3"
@@ -349,38 +373,48 @@ function PrivateReportScope({
           Tus reportes son privados.
         </p>
 
-        {busy && (
-          <p
-            role="status"
-            className="text-xs text-zinc-400"
-          >
-            Procesando solicitud...
-          </p>
-        )}
-
-        {error && (
-          <p
-            role="alert"
-            className="text-sm text-red-400 break-words"
-          >
-            {error}
-          </p>
-        )}
-
-        {notice && (
-          <p
-            role="status"
-            className="text-sm text-emerald-400 break-words"
-          >
-            {notice}
-          </p>
-        )}
-
+        {!compact && feedback}
       </section>
+  );
 
-      {children}
+  return (
+    <ReportContext.Provider
+      value={{
+        reports,
+        busy,
+        create,
+        refresh,
+      }}
+    >
 
-      <SubscriptionReportHistory />
+      {compact ? (
+        <>
+          {children}
+          {(busy || error || notice) && (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-2">
+              {feedback}
+            </div>
+          )}
+          <details className="rounded-2xl border border-[#1b2030] bg-[#0e111a] p-4">
+            <summary className="cursor-pointer rounded font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400">
+              Reportes y resoluciones
+              <span className="mt-1 block text-xs font-normal text-zinc-400">
+                Consulta tus reportes y las respuestas de la administración
+              </span>
+            </summary>
+            <div className="mt-4 space-y-3">
+              {panel}
+              <SubscriptionReportHistory />
+            </div>
+          </details>
+        </>
+      ) : (
+        <>
+          {panel}
+          {children}
+          <SubscriptionReportHistory />
+        </>
+      )}
 
     </ReportContext.Provider>
   );
@@ -390,9 +424,11 @@ function PrivateReportScope({
 export function SubscriptionReportScope({
   ownerId,
   children,
+  compact = false,
 }: {
   ownerId: string | null;
   children: React.ReactNode;
+  compact?: boolean;
 }) {
 
   if (!ownerId) {
@@ -403,6 +439,7 @@ export function SubscriptionReportScope({
     <PrivateReportScope
       key={ownerId}
       ownerId={ownerId}
+      compact={compact}
     >
       {children}
     </PrivateReportScope>

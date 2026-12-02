@@ -38,8 +38,8 @@ export function readPaymentReturn(href) {
 export function cleanPaymentReturnUrl(href) {
   const url = new URL(href);
 
-  if (url.searchParams.has('pago')) {
-    for (const key of ['pago', 'estado', 'orden']) {
+  if (url.searchParams.has('pago') || url.searchParams.has('subscription_transaction')) {
+    for (const key of ['pago', 'estado', 'orden', 'subscription_transaction']) {
       url.searchParams.delete(key);
     }
   }

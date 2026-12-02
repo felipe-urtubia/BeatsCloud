@@ -5,6 +5,7 @@ import type { AcademicPage } from '../paypalAcademicReceipts.mjs';
 import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
 import { SubscriptionObligations } from './SubscriptionObligations';
 import { PayPalRecords } from './PayPalRecords7B';
+import { ProducerAcademicRefunds } from './AcademicRefundTracking';
 import { ProducerSubscriptionDefenses } from './ProducerSubscriptionDefenses';
 import { ProducerPenaltyPolicy } from './ProducerPenaltyPolicy';
 import { TrackCover } from './TrackCover';
@@ -837,6 +838,7 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionHistoryDDPB62 key={currentUser.id} ownerId={currentUser.id} producer academicRows={academic?.data?.subscriptions} academicLoading={academicLoading} academicError={academic?.error ?? undefined} />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <SubscriptionObligations key={'obligations-' + currentUser.id} ownerId={currentUser.id} producer />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <PayPalRecords key={'paypal-obligations-' + currentUser.id} ownerId={currentUser.id} kind="producer" />}
+            {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerAcademicRefunds key={'academic-refunds-' + currentUser.id} ownerId={currentUser.id} />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerSubscriptionDefenses key={'defenses-' + currentUser.id} ownerId={currentUser.id} />}
             {isOwner && configuredMode === 'hybrid' && !isSwitchingAccount && currentUser?.role === 'productor' && currentUser.hasProfile === true && (!producerId || producerId === currentUser.id) && <ProducerPenaltyPolicy key={'policy-' + currentUser.id} ownerId={currentUser.id} />}
           </div>
