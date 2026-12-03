@@ -1,4 +1,4 @@
-MAX_PLAN_PRICE = 99_999_999
+MAX_PLAN_PRICE = 250_000
 
 DURATION_LIMITS = {"meses": 12, "anios": 5}
 
@@ -56,7 +56,7 @@ def validate_subscription_plan(data, partial=False):
             precio = int(precio)
 
         if type(precio) is not int or not 1 <= precio <= MAX_PLAN_PRICE:
-            raise ValueError("Ingresa un precio entero válido en CLP.")
+            raise ValueError("Ingresa un precio entero entre $1 y $250.000 CLP.")
 
         valores["precio"] = precio
 

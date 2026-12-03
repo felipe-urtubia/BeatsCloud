@@ -9,6 +9,7 @@ import { ProducerAcademicRefunds } from './AcademicRefundTracking';
 import { ProducerSubscriptionDefenses } from './ProducerSubscriptionDefenses';
 import { ProducerPenaltyPolicy } from './ProducerPenaltyPolicy';
 import { TrackCover } from './TrackCover';
+import { MAX_PLAN_PRICE, parseSubscriptionPlanPrice } from '../utils/subscriptionPlanPrice';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, Track, ProducerSubscription } from '../types';
@@ -197,15 +198,20 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
 
     if (isSavingPlan || !isOwner || currentUser?.role !== 'productor') return;
 
-    const price = Number(newPlanPrice);
+    const price = parseSubscriptionPlanPrice(newPlanPrice);
     const duration = Number(newPlanDuration);
     const benefits = newPlanBenefits
       .split(/\r?\n/)
       .map((item) => item.trim())
       .filter(Boolean);
 
-    if (!newPlanTitle.trim() || !Number.isInteger(price) || price < 1 || price > 99999999) {
-      setSubscriptionError('Ingresa un nombre y un precio válido en CLP.');
+    if (!newPlanTitle.trim()) {
+      setSubscriptionError('Ingresa un nombre para el plan.');
+      return;
+    }
+
+    if (price === null) {
+      setSubscriptionError('Ingresa un precio entero entre $1 y $250.000 CLP.');
       return;
     }
 
@@ -607,13 +613,17 @@ export const ProducerProfilePage: React.FC<ProducerProfilePageProps> = ({
                       required
                       type="number"
                       min="1"
-                      max="99999999"
+                      max={MAX_PLAN_PRICE}
+                      aria-describedby="subscription-price-help"
                       step="1"
                       value={newPlanPrice}
                       onChange={(e) => setNewPlanPrice(e.target.value)}
                       placeholder="45000"
                       className={planFieldClass}
                     />
+                    <span id="subscription-price-help" className="block text-xs text-zinc-400">
+                      Entre $1 y $250.000 CLP por el período completo.
+                    </span>
                   </label>
 
                   <label className="space-y-2 text-xs text-zinc-300">
