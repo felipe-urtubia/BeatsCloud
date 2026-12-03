@@ -33,6 +33,8 @@ export function WebpayPendingPanel({owner}: {owner: string}) {
       if (!signal.aborted) setNotice('No se pudo verificar el estado actualizado. No repitas un pago pendiente.');
     } finally {if (!signal.aborted) {busy.current=false; setLoading(false);}}
   };
+  // Hide an empty panel; errors and unresolved orders remain visible.
+  if (!orders.length && !hasMore && !notice) return null;
   // The server's checkout exclusion remains the authoritative guard.
   const cls = 'rounded-lg border border-amber-400/40 px-3 py-2 font-bold text-amber-300 disabled:opacity-50';
   return <section aria-label="Estado de pagos Webpay" className="rounded-xl border border-amber-400/30 bg-zinc-900 p-4 text-sm text-zinc-200 space-y-3">
@@ -46,7 +48,6 @@ export function WebpayPendingPanel({owner}: {owner: string}) {
     </div>)}
     {hasMore && <p>Existen más órdenes. Solicita revisión administrativa.</p>}
     {notice && <p role="status">{notice}</p>}
-    {!orders.length && !loading && !notice && <p className="text-xs text-zinc-400">No hay pagos Webpay pendientes de resolución.</p>}
     <button type="button" disabled={loading} onClick={()=>void action()} className={cls}>{orders.length ? 'Actualizar estado' : 'Verificar pago pendiente'}</button>
   </section>;
 }

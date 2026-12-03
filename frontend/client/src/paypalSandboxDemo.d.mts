@@ -4,7 +4,7 @@ export interface Order {order_id:string;kind:Journal['kind'];status:'OPEN'|'REVI
 export interface Quote {order:string;amount_clp:number;amount_minor:number;currency:'USD';environment:'TEST';rate:string;quote_token:string;expires_in:number;deadline:number}
 export interface SubscriptionInput {subscription_id:number;quote_token:string;policy_acceptance_digest?:string}
 export interface PreparedQuote {entry:Journal;quote:Quote}
-export interface CheckoutAPI {reserve(entry:Journal,subscription?:SubscriptionInput):Promise<unknown>;status(id:string):Promise<unknown>;quote(id:string):Promise<unknown>;start(id:string,q:Quote):Promise<unknown>;cancel(id:string):Promise<unknown>;confirm(id:string):Promise<unknown>;recover(id:string):Promise<unknown>;complete(id:string):Promise<unknown>}
+export interface CheckoutAPI {reserve(entry:Journal,subscription?:SubscriptionInput):Promise<unknown>;status(id:string):Promise<unknown>;quote(id:string):Promise<unknown>;start(id:string,q:Quote):Promise<unknown>;cancel(id:string,attemptId?:string):Promise<unknown>;confirm(id:string):Promise<unknown>;recover(id:string):Promise<unknown>;complete(id:string):Promise<unknown>}
 export const JOURNAL_EVENT:string;
 export function validateJournal(x:unknown,owner:string):Journal;
 export function readJournal(owner:string,storage?:Storage):Journal|null;

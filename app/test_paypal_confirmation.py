@@ -8,7 +8,7 @@ from django.test import TransactionTestCase, override_settings
 
 from .models import PaymentAttempt, PaymentOrder, Usuario, HistorialCompra, Licencia, WebpayTransaction
 from .paypal_client import PayPalSandboxClient, PayPalError
-from .paypal_confirmation import confirm_paypal, recover_paypal
+from .paypal_confirmation import confirm_paypal, recover_paypal, cancel_pending_paypal
 
 
 @override_settings(PAYPAL_SANDBOX_ENABLED=True, PAYPAL_SANDBOX_CLIENT_ID='fixture-id',
@@ -156,4 +156,57 @@ class PayPalConfirmationTests(TransactionTestCase):
     def test_db_requires_evidence(self):
         with self.assertRaises(IntegrityError), transaction.atomic():
             PaymentAttempt.objects.filter(pk=self.a.pk).update(status='CAPTURED')
+        self.capture.assert_not_called()
+
+    def test_cancel_pending_verified_and_idempotent(self):
+        self.get.side_effect = [self.details('CREATED')]
+        for _ in range(2):
+            order = cancel_pending_paypal(buyer_id=self.buyer.pk, public_id=self.order.public_id, attempt_id=self.a.public_id)
+            self.assertEqual(order.status, 'CANCELLED')
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.status, 'CANCELLED')
+        self.assertEqual(self.get.call_count, 1)
+        self.capture.assert_not_called()
+        with self.assertRaises(PayPalError):
+            self.confirm()
+        self.capture.assert_not_called()
+        from .payment_checkout_conflicts import require_no_open_payment_order
+        with transaction.atomic():
+            require_no_open_payment_order(self.buyer.pk)
+
+    def test_cancel_refuses_approved_and_completed(self):
+        for status in ('APPROVED', 'COMPLETED'):
+            self.get.side_effect = [self.details(status)]
+            with self.assertRaises(PayPalError):
+                cancel_pending_paypal(buyer_id=self.buyer.pk, public_id=self.order.public_id, attempt_id=self.a.public_id)
+            self.order.refresh_from_db()
+            self.a.refresh_from_db()
+            self.assertEqual((self.order.status, self.a.status), ('OPEN', 'PENDING'))
+        self.capture.assert_not_called()
+
+    def test_cancel_refuses_wrong_owner_and_order(self):
+        for buyer, order_id in ((self.other.pk, self.order.public_id), (self.buyer.pk, uuid4())):
+            with self.assertRaises(PayPalError):
+                cancel_pending_paypal(buyer_id=buyer, public_id=order_id, attempt_id=self.a.public_id)
+        self.get.assert_not_called()
+        self.capture.assert_not_called()
+
+    def test_cancel_provider_error_keeps_reservation(self):
+        self.get.side_effect = PayPalError('timeout')
+        with self.assertRaises(PayPalError):
+            cancel_pending_paypal(buyer_id=self.buyer.pk, public_id=self.order.public_id, attempt_id=self.a.public_id)
+        self.order.refresh_from_db()
+        self.a.refresh_from_db()
+        self.assertEqual((self.order.status, self.a.status), ('OPEN', 'PENDING'))
+        self.capture.assert_not_called()
+
+    def test_cancel_concurrent_claim_stays_blocked(self):
+        def race(_reference):
+            PaymentOrder.objects.filter(pk=self.order.pk).update(status='REVIEW_REQUIRED')
+            PaymentAttempt.objects.filter(pk=self.a.pk).update(status='REVIEW_REQUIRED')
+            return self.details('CREATED')
+        self.get.side_effect = race
+        with self.assertRaises(PayPalError):
+            cancel_pending_paypal(buyer_id=self.buyer.pk, public_id=self.order.public_id, attempt_id=self.a.public_id)
+        self.review()
         self.capture.assert_not_called()

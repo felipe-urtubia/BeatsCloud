@@ -68,3 +68,33 @@ export async function finishPayPalReturn(api,entry,claim,{signal}={}){
   // No automatic recovery or capture retry in ambiguous states.
   return order;
 }
+
+// A cancel URL is not payment evidence. Match the exact tab-bound token first.
+export async function claimPayPalCancellation(entry,href,storage=globalThis.sessionStorage,signal){
+  if(readPayPalReturn(href)?.kind!=='cancel')return null;
+  const url=new URL(href);
+  if(url.searchParams.getAll('token').length!==1||!validToken(url.searchParams.get('token')))return null;
+  url.searchParams.set('paypal_demo','return');
+  return claimPayPalReturn(entry,url.href,storage,signal);
+}
+
+export async function cancelPayPalOrder(api,entry,{claim,signal}={}){
+  requireOK(!!entry.order_id);
+  const check=async()=>{
+    signal?.throwIfAborted();
+    const order=validateOrder(await api.status(entry.order_id),entry);
+    signal?.throwIfAborted();
+    if(claim)requireOK(order.attempt?.attempt_id===claim.attempt_id&&order.attempt.amount_minor===claim.amount_minor);
+    return order;
+  };
+  let order=await check();
+  if(order.status==='CANCELLED')return order;
+  requireOK(order.status==='OPEN' && (order.attempt===null||order.attempt.status==='PENDING'));
+  const attemptId=order.attempt?.attempt_id;
+  signal?.throwIfAborted();
+  const result=validateOrder(await api.cancel(entry.order_id,attemptId),entry);
+  requireOK(result.status==='CANCELLED');
+  order=await check();
+  requireOK(order.status==='CANCELLED' && (attemptId ? order.attempt?.attempt_id===attemptId && order.attempt.status==='CANCELLED' : order.attempt===null));
+  return order;
+}

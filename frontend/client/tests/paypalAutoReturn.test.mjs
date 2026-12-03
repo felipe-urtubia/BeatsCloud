@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {rememberPayPalStart,readPayPalReturn,claimPayPalReturn,finishPayPalReturn} from '../src/paypalAutoReturn.mjs';
+import {rememberPayPalStart,readPayPalReturn,claimPayPalReturn,finishPayPalReturn,claimPayPalCancellation,cancelPayPalOrder} from '../src/paypalAutoReturn.mjs';
 const oid='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', aid='11111111-2222-4333-8444-555555555555';
 const entry={owner:'3',kind:'CART',amount_clp:21420,order_id:oid};
 const token='SAMPLE-ORDER-ABC123';
@@ -85,4 +85,38 @@ test('shared selector retains both provider scopes and automatic return is wired
   for(const x of [cart,sub]){assert.match(x,/<PaymentProviderSelector/);assert.match(x,/paypalJournal\.pending/);assert.match(x,/<PayPalCheckoutPanel/);}
   assert.match(sub,/policy_acceptance_digest/);assert.match(sub,/canConfirmQuote/);
   assert.match(panel,/rememberPayPalStart\(prepared\.entry,result/);assert.match(panel,/action\('return'\)/);assert.match(panel,/Confirmar pago aprobado en PayPal/);
+});
+
+test('cancel return must match the original tab token and consumes only once',async()=>{
+  const s=store();await rememberPayPalStart(entry,start,s);
+  const url=returned.replace('=return','=cancel');
+  assert.equal(await claimPayPalCancellation(entry,url.replace(token,'WRONG'),s),null);
+  assert.equal(await claimPayPalCancellation(entry,url+'&token=X',s),null);
+  assert.deepEqual(await claimPayPalCancellation(entry,url,s),claim);
+  assert.equal(await claimPayPalCancellation(entry,url,s),null);
+});
+test('cancel pending is confirmed by server, with exact attempt and no capture',async()=>{
+  const cancelled=order('CANCELLED','CANCELLED');
+  const api=mock([order(),cancelled]);
+  api.cancel=async(id,attempt)=>{api.calls.push(['cancel',id,attempt]);return cancelled;};
+  assert.equal((await cancelPayPalOrder(api,entry,{claim})).status,'CANCELLED');
+  assert.deepEqual(api.calls,[['status',oid],['cancel',oid,aid],['status',oid]]);
+});
+test('cancel does not release starting, captured, review or wrong attempts',async()=>{
+  for(const o of [order('OPEN','STARTING'),order('REVIEW_REQUIRED','CAPTURED'),order('REVIEW_REQUIRED','REVIEW_REQUIRED'),order('TEST_COMPLETED','CAPTURED'),{...order(),attempts:[{...order().attempts[0],attempt_id:oid}]}]){
+    const api=mock([o]);api.cancel=async()=>assert.fail('Unexpected cancel');
+    await assert.rejects(cancelPayPalOrder(api,entry,{claim}));
+    assert.deepEqual(api.calls,[['status',oid]]);
+  }
+});
+test('cancel failure does not retry or claim success',async()=>{
+  const api=mock([order()]);api.cancel=async()=>{throw Error('uncertain');};
+  await assert.rejects(cancelPayPalOrder(api,entry,{claim}));
+  assert.deepEqual(api.calls,[['status',oid]]);
+});
+test('cancellation UI is dismissible and empty Webpay panel is hidden',()=>{
+  const read=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
+  const ui=read('components/PayPalSandboxCheckout.tsx');
+  assert.match(ui,/Cancelar pedido/);assert.match(ui,/Pedido PayPal cancelado/);assert.match(ui,/onClose=\{\(\)=>setCancelled\(false\)\}/);assert.match(ui,/action\('cancel-return'\)/);
+  assert.match(read('components/WebpayPendingPanel.tsx'),/if \(!orders.length && !hasMore && !notice\) return null/);
 });

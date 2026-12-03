@@ -234,3 +234,19 @@ class PayPalPaymentsAPITests(SimpleTestCase):
             api.recover_api,
         ):
             self.assertIn("default", view._non_atomic_requests)
+
+    def test_cancel_exact_attempt(self):
+        order = SimpleNamespace(public_id=self.order_id, kind='CART', status='CANCELLED', amount_clp=1190, currency='CLP')
+        with patch.object(api, 'cancel_pending_paypal', return_value=order) as service:
+            r = api.cancel_order_api(self.request(data={'attempt_id': str(self.attempt_id)}), self.order_id)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.payload(r)['status'], 'CANCELLED')
+        service.assert_called_once_with(buyer_id=41, public_id=self.order_id, attempt_id=self.attempt_id)
+
+    def test_cancel_bad_attempt_and_owner(self):
+        with patch.object(api, 'cancel_pending_paypal') as service:
+            self.assertEqual(api.cancel_order_api(self.request(data={'attempt_id':'invalid'}), self.order_id).status_code, 400)
+            req = self.request(data={'attempt_id':str(self.attempt_id)})
+            req.META['HTTP_X_BEATSCLOUD_OWNER'] = '99'
+            self.assertEqual(api.cancel_order_api(req, self.order_id).status_code, 403)
+            service.assert_not_called()

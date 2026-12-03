@@ -2,6 +2,7 @@
 
 import json
 from functools import wraps
+from uuid import UUID
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -18,7 +19,7 @@ from .payment_orders import (
     cancel_unstarted_order,
 )
 from .paypal_checkout import quote_paypal, start_paypal
-from .paypal_confirmation import confirm_paypal, recover_paypal
+from .paypal_confirmation import confirm_paypal, recover_paypal, cancel_pending_paypal
 from .paypal_client import PayPalError
 from .paypal_sandbox_completion import complete_sandbox_order
 
@@ -239,13 +240,23 @@ def order_status_api(request, order_id):
 
 @_endpoint("POST")
 def cancel_order_api(request, order_id):
-    _fields(_body(request), ())
-
-    order = cancel_unstarted_order(
-        buyer_id=request.user.pk,
-        public_id=order_id,
-    )
-
+    data = _body(request)
+    _fields(data, (), ('attempt_id',))
+    if 'attempt_id' in data:
+        raw = data['attempt_id']
+        try:
+            if not isinstance(raw, str):
+                raise ValueError()
+            attempt_id = UUID(raw)
+            if str(attempt_id) != raw:
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError):
+            raise InvalidInput() from None
+        order = cancel_pending_paypal(
+            buyer_id=request.user.pk, public_id=order_id, attempt_id=attempt_id,
+        )
+    else:
+        order = cancel_unstarted_order(buyer_id=request.user.pk, public_id=order_id)
     return JsonResponse(_order_data(order))
 
 

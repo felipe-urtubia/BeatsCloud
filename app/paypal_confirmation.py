@@ -175,3 +175,51 @@ def confirm_paypal(*, buyer_id, attempt_id):
 def recover_paypal(*, buyer_id, attempt_id):
     """Only GET; never repeats capture after an uncertain response."""
     return _run(buyer_id=buyer_id, attempt_id=attempt_id, recover=True)
+
+@transaction.atomic
+def _cancel_snapshot(buyer_id, order_id, attempt_id, client, expected=None):
+    # Lock order matches capture: buyer -> order -> attempt.
+    order, attempt = _locked(buyer_id, attempt_id, client)
+    if order.public_id != order_id:
+        raise PayPalError('La orden no corresponde al intento.')
+    if order.status == 'CANCELLED' and attempt.status == 'CANCELLED':
+        return order, attempt
+    if (order.status != 'OPEN' or attempt.status != 'PENDING'
+            or attempt.capture_reference is not None
+            or attempt.capture_verified_at is not None
+            or order.sandbox_completed_at is not None
+            or order.commercial_fulfilled_at is not None):
+        raise PayPalError('La orden requiere conciliacion antes de cancelar.')
+    if expected is not None:
+        actual = (order.updated_at, attempt.updated_at, attempt.provider_reference,
+                  attempt.amount_minor, attempt.merchant_fingerprint)
+        if actual != expected:
+            raise PayPalError('La orden cambio durante la verificacion.')
+        attempt.status = 'CANCELLED'
+        attempt.save(update_fields=['status', 'updated_at'])
+        order.status = 'CANCELLED'
+        order.save(update_fields=['status', 'updated_at'])
+    return order, attempt
+
+
+def cancel_pending_paypal(*, buyer_id, public_id, attempt_id):
+    """Local TEST cancellation after provider GET; never captures or refunds.
+
+    Do not release an approved, captured, starting or uncertain attempt.
+    A concurrent capture must claim REVIEW_REQUIRED under the same locks.
+    """
+    if not isinstance(public_id, UUID) or transaction.get_connection().in_atomic_block:
+        raise PayPalError('Orden no disponible para cancelar.')
+    with _client() as client:
+        order, attempt = _cancel_snapshot(buyer_id, public_id, attempt_id, client)
+        if order.status == 'CANCELLED':
+            return order
+        snapshot = (order.updated_at, attempt.updated_at, attempt.provider_reference,
+                    attempt.amount_minor, attempt.merchant_fingerprint)
+        data = client.get_order(attempt.provider_reference)
+        unit = _unit(data, attempt, client)
+        if (data.get('status') not in ('CREATED', 'PAYER_ACTION_REQUIRED', 'VOIDED')
+                or unit.get('payments')):
+            raise PayPalError('PayPal no confirma que la orden este sin aprobar.')
+        order, _ = _cancel_snapshot(buyer_id, public_id, attempt_id, client, snapshot)
+        return order

@@ -39,11 +39,11 @@ export function validateOrder(x, entry) {
   const attempts = x.attempts === undefined ? [] : x.attempts;
   ensure(Array.isArray(attempts) && attempts.length <= 1);
   const a = attempts[0] ?? null;
-  if(a !== null) ensure(record(a) && a.provider === 'PAYPAL' && a.environment === 'TEST' && a.fulfilled === false && uuid(a.attempt_id) && ['STARTING','PENDING','REVIEW_REQUIRED','CAPTURED'].includes(a.status) && a.currency === 'USD' && minor(a.amount_minor));
+  if(a !== null) ensure(record(a) && a.provider === 'PAYPAL' && a.environment === 'TEST' && a.fulfilled === false && uuid(a.attempt_id) && ['STARTING','PENDING','REVIEW_REQUIRED','CAPTURED','CANCELLED'].includes(a.status) && a.currency === 'USD' && minor(a.amount_minor));
   const done = x.status === 'TEST_COMPLETED';
   if (x.attempts !== undefined) ensure(x.test_completed === done && x.commercial_entitlements_granted === false && (done ? typeof x.completed_at === 'string' && Number.isFinite(Date.parse(x.completed_at)) && a?.status === 'CAPTURED' : x.completed_at === null));
   else ensure(!done && (x.status === 'OPEN' || x.status === 'CANCELLED'));
-  if(x.status === 'CANCELLED') ensure(a === null);
+  if(x.status === 'CANCELLED') ensure(a === null || a.status === 'CANCELLED');
   if(x.status === 'REVIEW_REQUIRED') ensure(a && ['REVIEW_REQUIRED','CAPTURED'].includes(a.status));
   if(x.status === 'OPEN' && a) ensure(['STARTING','PENDING'].includes(a.status));
   return {...x,attempt:a,test_completed:done};
@@ -102,7 +102,7 @@ export function makeCheckoutAPI(owner, {fetchImpl=globalThis.fetch, signal}={}) 
     status: id => request(orderPath(id)),
     quote: id => request(orderPath(id)+'quote/','POST',{}),
     start: (id,q) => {ensure(token(q.quote_token)&&Number.isFinite(q.deadline)&&Date.now()<q.deadline);return request(orderPath(id)+'start/','POST',{quote_token:q.quote_token});},
-    cancel: id => request(orderPath(id)+'cancel/','POST',{}),
+    cancel: (id, attemptId) => { if(attemptId !== undefined) ensure(uuid(attemptId)); return request(orderPath(id)+'cancel/','POST',attemptId === undefined ? {} : {attempt_id:attemptId}); },
     confirm: id => request(attemptPath(id)+'confirm/','POST',{}),
     recover: id => request(attemptPath(id)+'recover/','POST',{}),
     complete: id => request(attemptPath(id)+'complete/','POST',{})
