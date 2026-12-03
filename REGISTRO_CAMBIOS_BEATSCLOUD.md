@@ -6847,3 +6847,129 @@ DDPB-90 queda tecnicamente aprobado para cierre Jira
 dentro del alcance academico acordado.
 
 <!-- DDPB90-20261202-CIERRE-DEFINITIVO-END -->
+
+## 2026-12-02 - OPTIMIZACION DEL JAVASCRIPT INICIAL
+
+<!-- BEATSCLOUD-20261202-OPTIMIZACION-JS -->
+
+### Objetivo
+
+Reducir el peso del JavaScript necesario para iniciar
+BeatsCloud y eliminar la advertencia de Vite por chunks
+superiores a 500 kB, sin aumentar artificialmente el limite.
+
+### Implementacion
+
+Carga diferida mediante React.lazy y Suspense:
+
+- TrackDetailModal.
+- UploadTrackModal.
+- AuthModal.
+- AccountDeletionModal.
+- AccountActivationPage.
+- PasswordResetPage.
+
+Se conservan el reproductor global, la navegacion,
+los retornos de pagos y las protecciones existentes.
+
+### Archivos modificados
+
+- frontend/client/package.json
+- frontend/client/src/App.tsx
+- frontend/client/src/main.tsx
+- frontend/client/tests/lazyLoading.test.mjs
+
+Sin nuevas dependencias ni modificaciones del backend.
+
+### Resultados de medicion
+
+| Indicador | Antes kB | Despues kB | Reduccion |
+| --- | ---: | ---: | ---: |
+| JavaScript principal | 500,989 | 415,008 | 17,16% |
+| Principal gzip | 141,163 | 121,031 | 14,26% |
+| JavaScript de inicio | 510,271 | 424,290 | 16,85% |
+| Inicio gzip | 144,094 | 123,960 | 13,97% |
+| JavaScript total | 711,385 | 715,263 | -0,55% |
+| JavaScript total gzip | 201,752 | 211,955 | -5,06% |
+
+La cantidad total de archivos JavaScript aumento de 13 a 27.
+Los archivos necesarios para el inicio permanecen en tres.
+
+La optimizacion reduce la carga inicial, aunque aumenta
+ligeramente el volumen total de los archivos generados.
+
+No se midieron tiempos reales de carga ni Core Web Vitals.
+
+### Pruebas automatizadas
+
+- Frontend npm: 254/254.
+- Node adicionales: 28/28.
+- Total: 282/282 aprobadas.
+- TypeScript aprobado.
+- Vite aprobado.
+- Limite original de 500 kB conservado.
+- Compilacion local sin advertencia de chunks grandes.
+- Seis componentes fuera del grafo inicial.
+
+### Incidentes corregidos
+
+- Argumento manifest no transmitido correctamente por npm.
+- Generacion directa del manifiesto mediante Vite.
+- Prueba textual incompatible con finales CRLF de Windows.
+- Normalizacion de saltos de linea sin alterar el JSX.
+- API local inicialmente no disponible por servidores detenidos.
+
+### Validacion integrada local
+
+- Copia temporal independiente del repositorio.
+- PostgreSQL temporal con dos cuentas sinteticas y un beat.
+- HTTP loopback y CSRF activo.
+- R2 deshabilitado.
+- PayPal deshabilitado durante la prueba.
+- HTTP externo bloqueado en backend.
+- Sin credenciales reales ni ordenes de pago.
+- Carga inicial de tres archivos JavaScript comprobada.
+- Descarga diferida observada en cinco componentes.
+- AccountDeletionModal separado en la compilacion.
+- Pantallas de activacion y recuperacion comprobadas.
+- Formularios destructivos bloqueados o no enviados.
+- Base y rol PostgreSQL temporales eliminados.
+- Archivo .env y datos originales preservados.
+
+### Integracion y despliegue
+
+Commit base: e999ad3.
+
+Commit de optimizacion:
+6ffcc3ed1597f575858434ac56921198e51463e4
+
+- Cuatro archivos integrados mediante fast-forward.
+- 89 inserciones y 27 eliminaciones.
+- Main local y remoto sincronizados.
+- Vercel Ready / Latest / Production / Current.
+- Despliegue completado en 20 segundos.
+- Funcionamiento publico confirmado por el usuario.
+- Validacion final de apertura y cierre de interfaces realizada.
+- Sin modificaciones ni despliegue manual necesario en Render.
+
+La ausencia de advertencia de tamano se comprobo en local.
+El detalle de Build Logs de Vercel no se adjunto expandido.
+
+### Estado final
+
+Optimizacion JavaScript completada.
+DDPB-90 permanece cerrada.
+
+Las 1837 pruebas Django del cierre anterior no se repitieron
+porque esta mejora afecta exclusivamente al frontend.
+
+### Mejoras futuras
+
+- Integracion de Mercado Pago como tercer proveedor.
+- Medicion de rendimiento real y Core Web Vitals.
+
+Mercado Pago no esta habilitado en esta version.
+Webpay Plus TEST y PayPal Sandbox permanecen disponibles.
+PayPal LIVE permanece deshabilitado.
+
+<!-- BEATSCLOUD-20261202-OPTIMIZACION-JS-END -->
