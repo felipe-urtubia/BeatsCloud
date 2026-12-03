@@ -7101,3 +7101,140 @@ DDPB-59 completada tecnicamente.
 Pendiente exclusivamente cierre administrativo en Jira.
 
 <!-- DDPB59-20261202-CIERRE-END -->
+
+## 2026-12-02 - DDPB-23: FILTROS DE BUSQUEDA PARA ARTISTAS
+
+<!-- DDPB23-20261202-CIERRE -->
+
+### Historia de usuario
+
+Yo como artista quiero un filtro para buscar por ciertos
+parametros.
+
+### Objetivo
+
+Facilitar la busqueda de recursos musicales mediante
+parametros individuales y combinados sobre el catalogo.
+
+### Auditoria inicial
+
+- Commit base: dcfc13f.
+- Funcionalidad existente gracias al desarrollo de D9/DDPB-70.
+- No fue necesario duplicar implementaciones.
+- Filtros procesados en backend PostgreSQL.
+- Paginacion y ordenamiento del catalogo disponibles.
+
+### Archivos auditados
+
+- app/catalog_filters.py
+- app/test_catalog_server_side.py
+- frontend/client/src/components/CatalogPage.tsx
+- frontend/client/src/api/catalogQuery.test.mjs
+
+### Funcionalidades verificadas
+
+- Busqueda por nombre de pista.
+- Busqueda por productor y palabras clave.
+- Filtro por genero musical.
+- Filtro por tipo de recurso.
+- Filtro por tonalidad.
+- Rango minimo y maximo de BPM.
+- Filtro por Mood.
+- Filtro por disponibilidad de stems.
+- Recursos gratuitos y de pago.
+- Rangos de precios.
+- Combinacion simultanea de filtros.
+- Ordenamiento ascendente y descendente.
+- Paginacion sin duplicados.
+- Mensaje cuando no existen resultados.
+- Restablecimiento de filtros.
+- Validacion de parametros comprobados en backend.
+- Exclusion de pistas ocultas o retiradas.
+
+### Pruebas automatizadas
+
+Backend Django: 14/14 aprobadas.
+
+- test_bpm_order
+- test_bpm_range
+- test_combined_filters
+- test_empty_results
+- test_genre
+- test_genre_order
+- test_hidden_tracks_remain_hidden
+- test_invalid_parameters
+- test_mood
+- test_pagination_without_duplicate_tracks
+- test_price
+- test_price_name_and_likes_order
+- test_resource_type
+- test_search
+
+Frontend: 10/10 aprobadas.
+
+- Envio de filtros combinados.
+- Omision de filtros no seleccionados.
+- Paginacion del servidor.
+- Traduccion de rangos de precios.
+- Envio de ordenamientos.
+- Reinicio de pagina al cambiar consulta.
+- Orden alfabetico ascendente por genero.
+- Orden alfabetico descendente por genero.
+- Ordenamiento por BPM y precio.
+- Conservacion del arreglo original del catalogo.
+
+Total de pruebas automatizadas: 24/24.
+Pruebas fallidas: 0.
+
+### Entorno de pruebas
+
+- Copia temporal del repositorio.
+- PostgreSQL local aislado.
+- Bases y rol temporales exclusivos.
+- Credenciales simuladas.
+- HTTP externo bloqueado.
+- Django system check aprobado.
+- Sin migraciones nuevas.
+- Bases y rol temporales eliminados.
+- Repositorio y archivo .env preservados.
+- Advertencia staticfiles no bloqueante.
+
+### Validacion publica en navegador
+
+El usuario confirmo las 14 comprobaciones como artista:
+
+- Busqueda por nombre de pista.
+- Busqueda por productor.
+- Seleccion de genero.
+- Tipo de recurso.
+- Tonalidad.
+- Rango BPM.
+- Mood.
+- Stems.
+- Recursos gratuitos y de pago.
+- Rango de precios.
+- Filtros combinados.
+- Ordenamiento.
+- Busqueda sin resultados.
+- Restablecimiento de filtros.
+
+Resultado: 14/14 comprobaciones satisfactorias.
+
+### Seguridad e integridad
+
+- Sin modificaciones funcionales.
+- Sin cambios en modelos.
+- Sin nuevas dependencias.
+- Sin nuevas migraciones.
+- Sin compras ni pagos durante las pruebas.
+- Sin cambios en datos originales.
+- Webpay Plus TEST y PayPal Sandbox conservados.
+- Sin necesidad de despliegue funcional adicional.
+
+### Estado final
+
+DDPB-23 completada tecnicamente.
+Funcionalidad existente auditada y validada.
+Pendiente cierre administrativo en Jira.
+
+<!-- DDPB23-20261202-CIERRE-END -->
