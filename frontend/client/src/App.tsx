@@ -10,9 +10,6 @@ import { GlobalAudioPlayer } from './components/GlobalAudioPlayer';
 
 
 
-import { TrackDetailModal } from './components/TrackDetailModal';
-import { UploadTrackModal } from './components/UploadTrackModal';
-import { AuthModal } from './components/AuthModal';
 import { Track, UserType, ResourceType } from './types';
 import {
   readNavigation,
@@ -34,7 +31,10 @@ import type { ConfirmedSandboxPayment } from './components/PayPalSandboxCheckout
 import { PaymentConfirmation } from './components/PaymentConfirmation';
 import { getProtectedSectionNotice } from './navigation/authGuard';
 import { X } from 'lucide-react';
-import { AccountDeletionModal } from './components/AccountDeletionModal';
+const TrackDetailModal = React.lazy(() => import('./components/TrackDetailModal').then(module => ({ default: module.TrackDetailModal })));
+const UploadTrackModal = React.lazy(() => import('./components/UploadTrackModal').then(module => ({ default: module.UploadTrackModal })));
+const AuthModal = React.lazy(() => import('./components/AuthModal').then(module => ({ default: module.AuthModal })));
+const AccountDeletionModal = React.lazy(() => import('./components/AccountDeletionModal').then(module => ({ default: module.AccountDeletionModal })));
 const AboutPage = React.lazy(() => import('./components/AboutPage').then(module => ({ default: module.AboutPage })));
 const ArtistProfilePage = React.lazy(() => import('./components/ArtistProfilePage').then(module => ({ default: module.ArtistProfilePage })));
 const ProducerProfilePage = React.lazy(() => import('./components/ProducerProfilePage').then(module => ({ default: module.ProducerProfilePage })));
@@ -42,6 +42,21 @@ const UsersCatalogPage = React.lazy(() => import('./components/UsersCatalogPage'
 const CartPage = React.lazy(() => import('./components/CartPage').then(module => ({ default: module.CartPage })));
 const CatalogPage = React.lazy(() => import('./components/CatalogPage').then(module => ({ default: module.CatalogPage })));
 const DiscoverPage = React.lazy(() => import('./components/DiscoverPage').then(module => ({ default: module.DiscoverPage })));
+
+// Defer the first mount, then retain the existing modal lifecycle and state.
+function DeferredModal({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const [activated, setActivated] = useState(false);
+  useEffect(() => { if (open) setActivated(true); }, [open]);
+  if (!open && !activated) return null;
+  return <React.Suspense fallback={open ? (
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
+      <section role="dialog" aria-modal="true" aria-label="Cargando ventana" className="rounded-2xl border border-zinc-700 bg-[#14151f] p-6 text-center text-zinc-200">
+        <p role="status">Cargando ventana...</p>
+        <button type="button" onClick={onClose} className="mt-4 rounded-xl bg-zinc-800 px-4 py-2">Cerrar</button>
+      </section>
+    </div>
+  ) : null}>{children}</React.Suspense>;
+}
 
 export const App: React.FC = () => {
   const { currentUser, users, isSwitchingAccount, paymentNotice, paymentReturnReady, paymentReceipt, membershipPaymentReceipt, clearPaymentNotice, authNotice, clearAuthNotice, setActiveResourceFilter, notifications, dismissNotification } = useApp();
@@ -499,30 +514,38 @@ export const App: React.FC = () => {
       </div>
 
       {/* Track Detail Modal */}
-      <TrackDetailModal
-        trackId={selectedTrackId}
-        onClose={handleCloseTrackDetail}
-        onOpenProducerProfile={handleOpenProducerProfile}
-      />
+      <DeferredModal open={selectedTrackId !== null} onClose={handleCloseTrackDetail}>
+        <TrackDetailModal
+          trackId={selectedTrackId}
+          onClose={handleCloseTrackDetail}
+          onOpenProducerProfile={handleOpenProducerProfile}
+        />
+      </DeferredModal>
 
       {/* Upload Track Modal with Acoustic Analyzer Fallback */}
-      <UploadTrackModal
-        isOpen={uploadModalOpen}
-        onClose={() => setUploadModalOpen(false)}
-        trackToEdit={trackToEdit}
-      />
+      <DeferredModal open={uploadModalOpen} onClose={() => setUploadModalOpen(false)}>
+        <UploadTrackModal
+          isOpen={uploadModalOpen}
+          onClose={() => setUploadModalOpen(false)}
+          trackToEdit={trackToEdit}
+        />
+      </DeferredModal>
 
       {/* Auth Modal */}
-      <AuthModal
-        isOpen={authModalOpen}
-        mode={authMode}
-        onClose={() => setAuthModalOpen(false)}
-        onSwitchMode={(mode) => setAuthMode(mode)}
-      />
-      <AccountDeletionModal
-        isOpen={accountDeletionOpen}
-        onClose={() => setAccountDeletionOpen(false)}
-      />
+      <DeferredModal open={authModalOpen} onClose={() => setAuthModalOpen(false)}>
+        <AuthModal
+          isOpen={authModalOpen}
+          mode={authMode}
+          onClose={() => setAuthModalOpen(false)}
+          onSwitchMode={(mode) => setAuthMode(mode)}
+        />
+      </DeferredModal>
+      <DeferredModal open={accountDeletionOpen} onClose={() => setAccountDeletionOpen(false)}>
+        <AccountDeletionModal
+          isOpen={accountDeletionOpen}
+          onClose={() => setAccountDeletionOpen(false)}
+        />
+      </DeferredModal>
 
       {/* Global Persistent Audio Player */}
       <GlobalAudioPlayer onOpenTrackDetail={handleOpenTrackDetail} />
