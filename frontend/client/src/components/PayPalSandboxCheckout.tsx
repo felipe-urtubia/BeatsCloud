@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { RECEIPT_EVENT } from '../paypalDemoReceipts.mjs';
-import { clearJournal, JOURNAL_EVENT, makeCheckoutAPI, readJournal, reserveAndQuote, startQuoted, validateOrder, validateCapture, validateCompletion } from '../paypalSandboxDemo.mjs';
+import { clearJournal, JOURNAL_EVENT, makeCheckoutAPI, readJournal, reserveAndQuote, refreshReservedQuote, startQuoted, validateOrder, validateCapture, validateCompletion } from '../paypalSandboxDemo.mjs';
 import type { Journal, Order, PreparedQuote, SubscriptionInput } from '../paypalSandboxDemo.mjs';
 import { rememberPayPalStart, readPayPalReturn, claimPayPalReturn, finishPayPalReturn, claimPayPalCancellation, cancelPayPalOrder } from '../paypalAutoReturn.mjs';
 
@@ -37,14 +37,24 @@ export function usePayPalJournal(owner: string | null) {
   return value.owner===owner ? value : {owner,pending:!!owner,entry:null};
 }
 
-export function PayPalCheckoutPanel({owner,kind,amount,allowed,subscription}: {owner:string;kind:'CART'|'SUBSCRIPTION';amount:number;allowed:boolean;subscription?:SubscriptionInput}) {
+export function PayPalCheckoutPanel({owner,kind,amount,allowed,allowReserved=allowed,subscription}: {owner:string;kind:'CART'|'SUBSCRIPTION';amount:number;allowed:boolean;allowReserved?:boolean;subscription?:SubscriptionInput}) {
   const scope=useScope(); const busyRef=useRef(false);
   const [busy,setBusy]=useState(false); const [message,setMessage]=useState('');
   const [prepared,setPrepared]=useState<PreparedQuote|null>(null);
   const [cancelled,setCancelled]=useState(false);
   const [accepted,setAccepted]=useState(false); const [now,setNow]=useState(Date.now);
   const journal=usePayPalJournal(owner);
-  useEffect(()=>{const t=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(t);},[]);
+  // Internal expiry only: no visible countdown and no automatic network requests.
+  useEffect(()=>{
+    if(!prepared)return;
+    const deadline=prepared.quote.deadline;
+    const expire=()=>{setNow(Date.now());setAccepted(false);};
+    const timer=window.setTimeout(expire,Math.max(0,deadline-Date.now())+1);
+    const check=()=>{if(Date.now()>=deadline)expire();};
+    window.addEventListener('focus',check);
+    document.addEventListener('visibilitychange',check);
+    return()=>{window.clearTimeout(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',check);};
+  },[prepared]);
   const ownPrepared=!!prepared && prepared.entry.order_id===journal.entry?.order_id && prepared.entry.amount_clp===amount;
   const reserve=async()=>{
     const signal=scope.current?.signal;
@@ -54,9 +64,21 @@ export function PayPalCheckoutPanel({owner,kind,amount,allowed,subscription}: {o
     catch{if(!signal.aborted)setMessage(errorText);}
     finally{busyRef.current=false;if(!signal.aborted)setBusy(false);}
   };
+  const expired=!!prepared && now>=prepared.quote.deadline;
+  const refresh=async()=>{
+    const signal=scope.current?.signal;
+    if(!signal || signal.aborted || !allowReserved || !prepared || !ownPrepared || busyRef.current)return;
+    busyRef.current=true;setBusy(true);setMessage('');setAccepted(false);
+    try{
+      const result=await refreshReservedQuote(makeCheckoutAPI(owner,{signal}),prepared.entry,window.localStorage,signal);
+      signal.throwIfAborted();setPrepared(result);setNow(Date.now());
+    }catch{if(!signal.aborted)setMessage('No fue posible actualizar la cotización. Verifica la orden pendiente o cancélala antes de intentar otro pago.');}
+    finally{busyRef.current=false;if(!signal.aborted)setBusy(false);}
+  };
   const start=async()=>{
     const signal=scope.current?.signal;
-    if(!signal || signal.aborted || !allowed || !prepared || !ownPrepared || !accepted || busyRef.current || Date.now()>=prepared.quote.deadline)return;
+    if(!signal || signal.aborted || !allowReserved || !prepared || !ownPrepared || !accepted || busyRef.current)return;
+    if(Date.now()>=prepared.quote.deadline){setNow(Date.now());setAccepted(false);return;}
     busyRef.current=true;setBusy(true);setMessage('');setAccepted(false);
     try {
       const result=await startQuoted(makeCheckoutAPI(owner,{signal}),prepared.entry,prepared.quote);
@@ -66,7 +88,12 @@ export function PayPalCheckoutPanel({owner,kind,amount,allowed,subscription}: {o
       catch { signal.throwIfAborted(); }
       signal.throwIfAborted();window.location.assign(result.approval_url);
     }
-    catch{if(!signal.aborted){setPrepared(null);setMessage(errorText);setBusy(false);busyRef.current=false;}}
+    catch{if(!signal.aborted){
+      // An uncertain start is never retried automatically. A new quote must
+      // prove that the same order is still OPEN and has no payment attempt.
+      setPrepared({...prepared,quote:{...prepared.quote,deadline:0}});
+      setNow(Date.now());setAccepted(false);setMessage(errorText);setBusy(false);busyRef.current=false;
+    }}
   };
   const cancelPrepared=async()=>{
     const signal=scope.current?.signal;
@@ -91,12 +118,16 @@ export function PayPalCheckoutPanel({owner,kind,amount,allowed,subscription}: {o
       <p>Total de la orden: {clp(prepared.quote.amount_clp)} CLP</p>
       <p className="text-xl font-bold text-white">{usd(prepared.quote.amount_minor)} USD</p>
       <p>Tasa de prueba: {prepared.quote.rate} CLP/USD.</p>
-      <p>Vigencia: {Math.max(0,Math.ceil((prepared.quote.deadline-now)/1000))} segundos.</p>
-      <label className="flex items-start gap-2"><input type="checkbox" checked={accepted} disabled={busy||now>=prepared.quote.deadline||!allowed} onChange={e=>setAccepted(e.target.checked)}/>Acepto el importe en USD de esta orden.</label>
-      <button type="button" className={buttonClass} disabled={!allowed||busy||!accepted||now>=prepared.quote.deadline} onClick={()=>void start()}>{busy?'Procesando...':`Pagar ${usd(prepared.quote.amount_minor)} con PayPal`}</button>
+      {expired ? <div className="space-y-2">
+        <p role="status" className="text-amber-300">Actualiza la cotización para continuar.</p>
+        <button type="button" className={buttonClass} disabled={busy||!allowReserved} onClick={()=>void refresh()}>{busy?'Actualizando...':'Actualizar cotización'}</button>
+      </div> : <>
+        <label className="flex items-start gap-2"><input type="checkbox" checked={accepted} disabled={busy||!allowReserved} onChange={e=>setAccepted(e.target.checked)}/>Acepto el importe en USD de esta orden.</label>
+        <button type="button" className={buttonClass} disabled={!allowReserved||busy||!accepted} onClick={()=>void start()}>{busy?'Procesando...':`Pagar ${usd(prepared.quote.amount_minor)} con PayPal`}</button>
+      </>}
       <button type="button" className={buttonClass} disabled={busy} onClick={()=>void cancelPrepared()}>Cancelar pedido</button>
     </>}
-    {journal.pending && <p role="status">{ownPrepared && prepared && now < prepared.quote.deadline && !busy
+    {journal.pending && !expired && <p role="status">{ownPrepared && prepared && now < prepared.quote.deadline && !busy
       ? 'Orden reservada. Acepta el importe y continúa con PayPal Sandbox. No inicies otro pago.'
       : 'Existe una orden en revisión o pendiente. Si sales de esta pantalla, consulta el panel de orden pendiente. No inicies otro pago.'}</p>}
     {message && <p role="alert" className="text-amber-300">{message}</p>}

@@ -117,6 +117,25 @@ export async function reserveAndQuote(api, entry, subscription, storage=globalTh
   const started=Date.now(); const quote=validateQuote(await api.quote(saved.order_id),saved,started);
   return {entry:saved,quote};
 }
+// Refresh only an existing, unstarted reservation. Never reserve, start or capture here.
+export async function refreshReservedQuote(api, entry, storage=globalThis.localStorage, signal) {
+  const clean=validateJournal(entry,entry.owner);
+  const checkJournal=()=>{
+    signal?.throwIfAborted();
+    const current=readJournal(clean.owner,storage);
+    ensure(uuid(clean.order_id) && current && current.order_id===clean.order_id && current.kind===clean.kind && current.amount_clp===clean.amount_clp);
+  };
+  checkJournal();
+  const order=validateOrder(await api.status(clean.order_id),clean);
+  checkJournal();
+  ensure(order.status==='OPEN' && order.attempt===null && !order.fulfilled);
+  const started=Date.now();
+  const quote=validateQuote(await api.quote(clean.order_id),clean,started);
+  checkJournal();
+  ensure(Date.now()<quote.deadline);
+  return {entry:clean,quote};
+}
+
 export async function startQuoted(api, entry, quote, storage=globalThis.localStorage) {
   const current=readJournal(entry.owner,storage);
   ensure(current && uuid(entry.order_id) && current.order_id===entry.order_id && current.kind===entry.kind && current.amount_clp===entry.amount_clp && quote.amount_clp===entry.amount_clp && Date.now()<quote.deadline);

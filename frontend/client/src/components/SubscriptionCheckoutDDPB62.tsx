@@ -100,7 +100,7 @@ export function SubscriptionCheckoutDDPB62({ ownerId, producerId, planId, onClos
           <p>Devolución prevista por incumplimiento confirmado: {quote.penalty_policy.refund_percent}% del pago original, sujeta a revisión y procesamiento.</p>
         </section>}
         <p className="text-sm text-zinc-400">Pago único por el período completo. No se realiza renovación automática.</p>
-        {expired ? <p role="status" className="text-amber-300">La cotización venció. Solicita una nueva.</p> : <p className="text-sm text-zinc-400">Cotización válida por {Math.max(0, Math.ceil((deadline - now) / 1000))} segundos.</p>}
+        {expired && !paypalJournal.pending && <p role="status" className="text-amber-300">La cotización venció. Solicita una nueva.</p>}
         <label className="flex gap-2 items-start text-sm text-zinc-200">
           <input type="checkbox" checked={accepted} disabled={busy || expired} onChange={event => setAccepted(event.target.checked)} />
           {quote.penalty_policy ? "Confirmo el precio, duración, beneficios y condiciones de responsabilidad y devolución de este plan." : "Confirmo el precio, duración y condiciones originales de este plan."}
@@ -111,11 +111,11 @@ export function SubscriptionCheckoutDDPB62({ ownerId, producerId, planId, onClos
           locked={busy || paypalJournal.pending}
           webpay={<div className="space-y-3"><PaymentMethodsNotice compact /><button type="button" disabled={!canConfirmQuote(deadline, now, accepted, busy) || paypalJournal.pending} onClick={() => void pay()} className="w-full rounded-xl bg-amber-400 px-5 py-3 font-bold text-black disabled:opacity-40">{busy ? 'Iniciando Webpay...' : 'Continuar con Webpay'}</button></div>}
           paypal={<PayPalAvailabilityNotice ownerId={paypalOwnerId} kind="subscription">
-          {paypalOwnerId && <PayPalCheckoutPanel key={`${ownerId}:${planId}:${quote.quote_token}`} owner={paypalOwnerId} kind="SUBSCRIPTION" amount={quote.amount_clp} allowed={canConfirmQuote(deadline, now, accepted, busy)} subscription={{subscription_id:quote.subscription_id,quote_token:quote.quote_token,...(quote.penalty_policy?{policy_acceptance_digest:quote.penalty_policy.digest}:{})}} />}
+          {paypalOwnerId && <PayPalCheckoutPanel key={`${ownerId}:${planId}:${quote.quote_token}`} owner={paypalOwnerId} kind="SUBSCRIPTION" amount={quote.amount_clp} allowed={canConfirmQuote(deadline, now, accepted, busy)} allowReserved={accepted && !busy && !!paypalOwnerId} subscription={{subscription_id:quote.subscription_id,quote_token:quote.quote_token,...(quote.penalty_policy?{policy_acceptance_digest:quote.penalty_policy.digest}:{})}} />}
         </PayPalAvailabilityNotice>}
         />
       </>}
-      {!loading && !busy && (!quote || expired) && <button type="button" onClick={() => setRevision(value => value + 1)} className="rounded-lg border border-zinc-600 px-4 py-2 text-white">Solicitar nueva cotización</button>}
+      {!loading && !busy && !paypalJournal.pending && (!quote || expired) && <button type="button" onClick={() => {if (!paypalOwnerId || !hasJournal(paypalOwnerId)) setRevision(value => value + 1);}} className="rounded-lg border border-zinc-600 px-4 py-2 text-white">Solicitar nueva cotización</button>}
     </section>
   );
 }

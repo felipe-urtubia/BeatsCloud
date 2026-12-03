@@ -17,6 +17,7 @@ export function approvalURL(value:unknown):string;
 export function validateStart(x:unknown,quote:Quote):{attempt_id:string;approval_url:string;amount_minor:number;environment:'TEST';currency:'USD'};
 export function makeCheckoutAPI(owner:string,options?:{fetchImpl?:typeof fetch;signal?:AbortSignal}):CheckoutAPI;
 export function reserveAndQuote(api:CheckoutAPI,entry:Journal,subscription?:SubscriptionInput,storage?:Storage):Promise<PreparedQuote>;
+export function refreshReservedQuote(api:CheckoutAPI,entry:Journal,storage?:Storage,signal?:AbortSignal):Promise<PreparedQuote>;
 export function startQuoted(api:CheckoutAPI,entry:Journal,quote:Quote,storage?:Storage):Promise<ReturnType<typeof validateStart>>;
 export function validateCapture(x:unknown,attempt:Attempt):unknown;
 export function validateCompletion(x:unknown,entry:Journal,attempt:Attempt):unknown;

@@ -120,3 +120,13 @@ test('cancellation UI is dismissible and empty Webpay panel is hidden',()=>{
   assert.match(ui,/Cancelar pedido/);assert.match(ui,/Pedido PayPal cancelado/);assert.match(ui,/onClose=\{\(\)=>setCancelled\(false\)\}/);assert.match(ui,/action\('cancel-return'\)/);
   assert.match(read('components/WebpayPendingPanel.tsx'),/if \(!orders.length && !hasMore && !notice\) return null/);
 });
+
+test('checkout hides both countdowns, requires a fresh acceptance and preserves cancellation',()=>{
+  const read=name=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8');
+  const panel=read('components/PayPalSandboxCheckout.tsx'),sub=read('components/SubscriptionCheckoutDDPB62.tsx');
+  assert.doesNotMatch(panel,/Vigencia:.*segundos/);assert.doesNotMatch(sub,/Cotizaci.n v.lida por/);
+  assert.match(panel,/Actualizar cotizaci.n/);assert.match(panel,/setAccepted\(false\)/);
+  assert.match(panel,/refreshReservedQuote\(makeCheckoutAPI/);assert.match(panel,/Date.now\(\)>=prepared.quote.deadline/);
+  assert.match(panel,/Cancelar pedido/);assert.match(sub,/allowReserved=\{accepted && !busy/);
+  assert.match(sub,/!paypalJournal.pending && \(!quote \|\| expired\)/);
+});
