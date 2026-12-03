@@ -6973,3 +6973,131 @@ Webpay Plus TEST y PayPal Sandbox permanecen disponibles.
 PayPal LIVE permanece deshabilitado.
 
 <!-- BEATSCLOUD-20261202-OPTIMIZACION-JS-END -->
+
+## 2026-12-02 - DDPB-59: LIMITE DE PRECIO DE SUSCRIPCIONES
+
+<!-- DDPB59-20261202-CIERRE -->
+
+### Historia de usuario
+
+Como productor quiero darle precio a la suscripcion
+no mayor a los 250000 CLP para ofrecer distintos servicios.
+
+### Auditoria inicial
+
+- Backend permitia precios de hasta 99.999.999 CLP.
+- React utilizaba el mismo limite incorrecto.
+- Formulario Django tradicional sin precio maximo.
+- Creacion, edicion, permisos y persistencia ya existian.
+
+### Implementacion
+
+- Precio entero permitido entre 1 y 250.000 CLP inclusive.
+- Validacion de creacion y edicion en backend.
+- Validacion compartida en frontend React.
+- Atributos min, max y step en formularios.
+- Mensaje explicito del rango permitido.
+- Limite aplicado tambien al formulario Django tradicional.
+- Cotizaciones firmadas sujetas al nuevo limite.
+- Conservacion de permisos y titularidad del productor.
+- Sin cambios en precios de beats, multas o devoluciones.
+
+### Archivos incorporados o modificados
+
+- app/subscription_plans.py
+- app/templates/app/ingresar_suscripcion.html
+- app/test_subscription_plan_prices.py
+- app/test_subscription_price_integration.py
+- frontend/client/package.json
+- frontend/client/src/components/ProducerProfilePage.tsx
+- frontend/client/src/utils/subscriptionPlanPrice.ts
+- frontend/client/tests/subscriptionPlanPrice.test.mjs
+
+### Pruebas automatizadas
+
+- Cuatro pruebas unitarias backend especificas.
+- Ocho pruebas nuevas de integracion.
+- Tres pruebas frontend especificas.
+- Regresion dirigida Django: 402/402.
+- Regresion frontend: 257/257.
+- Total: 659/659 pruebas aprobadas.
+- Las cuatro pruebas iniciales no se contabilizan dos veces.
+- Django system check aprobado.
+- Makemigrations --check: sin cambios.
+- TypeScript y Vite aprobados.
+
+### Validaciones funcionales
+
+- Precio de 1 CLP aceptado por validador del plan.
+- Precio de 250.000 CLP aceptado.
+- Precio de 250.001 CLP rechazado.
+- Precios negativos, cero, vacios y decimales rechazados.
+- Creacion y edicion verificadas mediante API.
+- Artista sin permiso de creacion.
+- Productor sin permiso de edicion sobre planes ajenos.
+- Precio visible para el artista.
+- Cotizaciones anteriores invalidadas al cambiar condiciones.
+- Contratos y precios historicos conservados.
+- Regresion automatizada Webpay y PayPal aprobada.
+
+### Validacion integrada en navegador
+
+- PostgreSQL temporal y exclusivo.
+- Dos cuentas sinteticas y un beat.
+- Plan base de 45.000 CLP.
+- Creacion superior al limite bloqueada por navegador.
+- Creacion de plan por 250.000 CLP: HTTP 201.
+- Edicion superior al limite bloqueada.
+- Edicion valida a 249.999 CLP: HTTP 200.
+- Artista visualiza precio actualizado.
+- Plan base de 45.000 CLP intacto.
+- Sin ordenes de pago durante la prueba.
+- Base y rol temporales eliminados.
+- Archivo .env y repositorio original preservados.
+
+### Auditoria de precios existentes
+
+- Tres planes publicos consultados mediante GET.
+- Cero planes publicos fuera del rango.
+- Sin modificar precios ni datos existentes.
+- Auditoria limitada al catalogo publico anonimo.
+- No incluye todos los planes privados o inactivos.
+
+### Integracion y despliegue
+
+Commit base:
+df6e3fb0fecb23b63dd06bf5eb6ff1b959694acf
+
+Commit funcional:
+c3cbcdb2aa7bf12869b9f0c9eccfe0946e9715d9
+
+- Ocho archivos integrados.
+- 199 inserciones y 8 eliminaciones.
+- Integracion fast-forward en main.
+- Rama feat/ddpb59-limite-precio-suscripciones eliminada.
+- Main local y remoto sincronizados.
+- Render Deploy succeeded / Live: 54,9 segundos.
+- Vercel Ready / Production / Current: 19 segundos.
+- Ambos servicios con commit funcional c3cbcdb.
+- Render sin migraciones pendientes.
+- Funcionamiento publico confirmado por el usuario.
+
+### Seguridad y alcance
+
+- Sin pagos reales ni nuevas compras en esta validacion.
+- Sin modificar contrataciones anteriores.
+- Sin nuevas dependencias.
+- Sin migraciones nuevas.
+- Limite aplicado en la capa de aplicacion.
+- No se agrego una restriccion SQL al modelo.
+- El minimo admitido por cada proveedor es independiente
+  del minimo de precio permitido para crear un plan.
+- Webpay Plus TEST y PayPal Sandbox conservados.
+- PayPal LIVE permanece deshabilitado.
+
+### Estado final
+
+DDPB-59 completada tecnicamente.
+Pendiente exclusivamente cierre administrativo en Jira.
+
+<!-- DDPB59-20261202-CIERRE-END -->
