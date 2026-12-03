@@ -6642,3 +6642,208 @@ La cobertura adicional puede solaparse con las suites generales. La regresión i
 - Guardar e integrar los cambios aprobados en GitHub; preparar respaldo y comprobar la configuración TEST antes de aplicar las migraciones en Render.
 - Verificar los despliegues existentes Render/Vercel con HTTPS y ambos proveedores de prueba, sin habilitar LIVE. Comprobar también los comprobantes, reproducción y descarga de beats en las rutas que corresponda, si no se cuenta con evidencia previa suficiente.
 - Registrar la evidencia del despliegue público y actualizar DDPB-90 en Jira únicamente después de la validación correspondiente.
+
+
+## 2026-12-02 - DDPB-90: CIERRE TECNICO Y FUNCIONAL DEFINITIVO
+
+<!-- DDPB90-20261202-CIERRE-DEFINITIVO -->
+
+### Alcance
+
+- Plataforma academica Capstone BeatsCloud.
+- Webpay Plus TEST y PayPal Sandbox disponibles simultaneamente.
+- Compras de beats y contrataciones VIP con ambos proveedores.
+- PayPal LIVE permanece deshabilitado.
+- Sin cobros reales ni liquidaciones comerciales.
+- Se conserva la infraestructura existente.
+
+### Implementacion y mejoras finales
+
+- Integracion de compras y membresias PayPal con los flujos existentes.
+- Comprobantes privados disponibles desde biblioteca y detalle.
+- Diseno unificado de comprobantes Webpay y PayPal.
+- Identificacion explicita del proveedor y ambiente original.
+- Conservacion de referencias, importes, fechas y firmas.
+- Los comprobantes TEST no acreditan validez comercial.
+- Registros historicos de ambiente desconocido no se reclasifican.
+- Historial unificado de membresias y contrataciones.
+- Navegacion VIP sincronizada con la URL.
+- Retorno automatico PayPal hacia biblioteca o membresias.
+- Confirmacion de pago vinculada a cuenta, orden e intento.
+- Proteccion contra capturas y compras duplicadas.
+- Consulta privada de pagos pendientes Webpay.
+- Cancelacion segura de pedidos PayPal.
+- Confirmacion de cancelacion descartable mediante Cerrar.
+- Recuperacion del pedido PayPal pendiente anterior al despliegue.
+- Ocultamiento del panel Webpay cuando no existen pagos pendientes.
+- Conservacion del carrito al cancelar.
+- Eliminacion de contadores visibles de cotizaciones.
+- Conservacion de vencimiento interno de cotizaciones.
+- Actualizacion USD sobre la misma reserva verificable.
+- Nueva aceptacion explicita del importe actualizado.
+- Conservacion de bloqueos ante estados inciertos.
+- Validacion de duracion y vencimiento de membresias.
+- Renovacion manual sin cargos automaticos.
+- Eliminacion del banner superior DEMO.
+- Eliminacion de la etiqueta EN VIVO de inicio.
+- Conservacion de avisos TEST en las pantallas de pago.
+
+### Reportes y devoluciones
+
+- Reporte de incumplimiento por parte del artista.
+- Revision administrativa.
+- Descargo del productor.
+- Resolucion administrativa.
+- Solicitud y confirmacion de devolucion academica.
+- Revocacion exclusiva de beneficios de la orden afectada.
+- Conservacion de otras membresias y compras.
+- Historial y condiciones originales preservados.
+- La devolucion academica PayPal no representa un abono bancario.
+
+### Migraciones
+
+Se integraron las migraciones academicas 0070, 0071 y 0072
+documentadas en la entrada anterior.
+
+Se preparo un respaldo PostgreSQL de Render antes de la
+actualizacion correspondiente.
+
+Los ajustes finales de comprobantes, cancelacion y cotizaciones
+no requirieron nuevas migraciones.
+
+La comprobacion final makemigrations no detecto cambios pendientes.
+
+### Integracion Git
+
+| Commit | Cambio |
+| --- | --- |
+| 51116a5 | Unificacion de compras y membresias PayPal TEST |
+| b440c9b | Reportes y devoluciones academicas multiproveedor |
+| cb6855f | Comprobantes academicos en biblioteca y detalle |
+| 914706e | Checkout, comprobantes y retorno automatico |
+| c4711d8 | Cancelacion segura PayPal y confirmacion descartable |
+| b5083f6 | Cotizaciones sin contador y actualizacion segura |
+| 8222723 | Identificacion Webpay TEST en comprobantes e historial |
+
+Commit funcional final:
+8222723d2e54ca248d25f0e72de5242d8914e549
+
+### Despliegue publico
+
+- Backend: https://beatscloud.onrender.com
+- Frontend: https://beats-cloud.vercel.app
+- Render: Deploy succeeded / Live.
+- Vercel: Ready / Production / Current.
+- Ambos servicios utilizan el commit funcional 8222723.
+- Render: despliegue completado en 59,4 segundos.
+- Vercel: compilacion completada en 16 segundos.
+- Evidencia visual del 02-12-2026.
+
+### Validaciones funcionales en navegador
+
+- Compra de beats mediante Webpay TEST.
+- Compra de beats mediante PayPal Sandbox.
+- Contratacion VIP mediante ambos proveedores.
+- Retorno a biblioteca y seccion de membresias.
+- Reproduccion de audio adquirido mas alla del preview.
+- Disponibilidad de opciones de descarga y comprobantes.
+- Historial unificado de membresias.
+- Flujo de reportes y devoluciones validado previamente.
+- Cancelacion Webpay y PayPal confirmada por el usuario.
+- Recuperacion de una orden PayPal anteriormente pendiente.
+- Eliminacion visual del contador confirmada por el usuario.
+- Identificacion Webpay Plus TEST en compras y membresias.
+- Conservacion de referencias e importes historicos.
+- Conservacion de seis pistas compradas en la ultima evidencia.
+
+### Evidencia de membresias
+
+Webpay TEST:
+- Plan: produccion musical de alto nivel.
+- Importe ficticio: 20000 CLP.
+- Duracion: un mes.
+- Inicio: 02-12-2026.
+- Vencimiento original: 02-01-2027.
+- Comprobante e historial verificados visualmente.
+
+PayPal Sandbox:
+- Plan: Produccion musical vip.
+- Importe ficticio: 43000 CLP / 43 USD.
+- Duracion: tres meses.
+- Inicio: 02-12-2026.
+- Vencimiento original: 02-03-2027.
+- Comprobante e historial verificados visualmente.
+
+### Regresion integral final
+
+| Suite | Ejecutadas | Aprobadas | Fallos |
+| --- | ---: | ---: | ---: |
+| Django app y beatcloud | 1837 | 1837 | 0 |
+| Frontend npm test | 251 | 251 | 0 |
+| Node adicionales | 28 | 28 | 0 |
+| TOTAL | 2116 | 2116 | 0 |
+
+- Django: 682,345 segundos.
+- TypeScript y Vite: compilacion aprobada.
+- Build final: 4,05 segundos.
+- Modulos transformados: 1987.
+- Django system check: cero incidencias.
+- Migraciones pendientes: ninguna.
+- Pruebas de concurrencia PostgreSQL aprobadas.
+- Pruebas de aislamiento entre cuentas aprobadas.
+- Pruebas de cancelacion y recuperacion aprobadas.
+- Pruebas de integridad de comprobantes aprobadas.
+- Pruebas de vencimiento y renovacion manual aprobadas.
+- PostgreSQL local con bases y rol temporales exclusivos.
+- HTTP externo bloqueado desde Python.
+- Credenciales y respuestas de proveedores simuladas.
+- Bases y rol temporales eliminados correctamente.
+- Repositorio original y archivo .env preservados.
+- Sin pagos reales, commit, push ni despliegue durante la regresion.
+
+Las pruebas parciales anteriores no se suman al total final
+para evitar duplicidades.
+
+### Incidentes resueltos
+
+- Ancla Unicode del parche de cancelacion incompatible con
+  PowerShell 5.1: corregida mediante transporte UTF-8.
+- Orden PayPal pendiente tras cancelacion: resuelta.
+- Asociacion y presentacion de comprobantes: corregidas.
+- Contadores innecesarios: eliminados.
+- Identificacion comercial incorrecta en comprobantes TEST:
+  corregida sin modificar firmas ni transacciones.
+- Archivo MP3 invalido: rechazo de carga comprobado;
+  no se considero necesario alterar la validacion de audio.
+
+### Advertencias no bloqueantes
+
+- Finales de linea LF/CRLF de Windows.
+- Directorio staticfiles ausente en entorno temporal.
+- Chunk principal Vite: 500,99 kB; gzip: 141,38 kB.
+- El limite de advertencia Vite permanece en 500 kB.
+- Optimizacion mediante division de codigo: mejora futura.
+
+### Limites de la validacion
+
+- No se acredita funcionamiento comercial LIVE.
+- No se realizaron pagos ni devoluciones reales.
+- No se acredita una auditoria externa de seguridad.
+- La regresion final no incluye una nueva suite Playwright.
+- Las validaciones manuales corresponden a sesiones anteriores
+  y a las capturas del despliegue final.
+- La descarga efectiva de cada archivo no se certifica
+  individualmente en este corte.
+- La vigencia real futura se verifica mediante pruebas
+  automatizadas, sin alterar fechas de contratos existentes.
+
+### Resultado del cierre
+
+Implementacion academica multiproveedor completada.
+Regresion integral final: 2116/2116 aprobadas.
+Despliegue publico y comprobantes TEST verificados.
+
+DDPB-90 queda tecnicamente aprobado para cierre Jira
+dentro del alcance academico acordado.
+
+<!-- DDPB90-20261202-CIERRE-DEFINITIVO-END -->
