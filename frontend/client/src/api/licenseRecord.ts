@@ -23,8 +23,21 @@ export function classifyLicenseRecord(record: {
 export function licensePresentation(
   recordType: unknown,
   verified: unknown,
+  environment?: unknown,
 ) {
   if (recordType === 'paid_license' && verified === true) {
+    if (environment === 'TEST') return {
+      title: 'Comprobante de compra TEST',
+      status: 'Verificado por el servidor · TEST',
+      showHash: true,
+      official: true,
+    };
+    if (environment !== 'LIVE') return {
+      title: 'Registro de compra verificado',
+      status: 'Verificado por el servidor · Ambiente no informado',
+      showHash: true,
+      official: true,
+    };
     return {
       title: 'Licencia comercial verificada',
       status: 'Verificada por el servidor',

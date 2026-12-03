@@ -28,7 +28,7 @@ function ContractDetails({ row }: { row: SubscriptionPayment }) {
   return <div className="space-y-2 text-sm text-zinc-300">
     <div className="flex flex-wrap justify-between gap-2"><strong className="text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</strong><span className={row.state === 'active' ? 'text-emerald-300' : row.state === 'refunded' ? 'text-red-300' : 'text-amber-300'}>{labels[row.state] ?? 'Requiere revisión'}</span></div>
     {row.state === 'refunded' && <p className="text-sky-300">Devolución confirmada. Los beneficios de esta contratación ya no están vigentes.</p>}
-    <p>Importe contratado: {amountLabel(row.amount_clp)}</p>
+    <p>{row.payment_environment === 'TEST' ? 'Importe ficticio (TEST)' : 'Importe contratado'}: {amountLabel(row.amount_clp)}</p>
     <p>Referencia: {row.reference}</p>
     <p>Operación: {dateLabel(row.created_at)}</p>
     {row.period && <><p>Inicio: {dateLabel(row.period.starts_at)}</p><p>Vencimiento: {dateLabel(row.period.expires_at)}</p><p>Duración: {row.period.duration_count} {row.period.duration_unit === 'anios' ? (row.period.duration_count === 1 ? 'año' : 'años') : row.period.duration_unit === 'meses' ? (row.period.duration_count === 1 ? 'mes' : 'meses') : row.period.duration_unit}</p></>}
@@ -197,10 +197,10 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
                 <div className="min-w-0 flex-1 space-y-2">
                   <h4 className="break-words text-lg font-semibold text-white">{row.snapshot?.detalle ?? 'Plan #' + row.subscription_id}</h4>
                   {'buyer_username' in row && <p className="break-words text-sm text-zinc-300">Artista: {row.buyer_username}</p>}
-                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-red-400/25 bg-red-400/10 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{row.academic && row.state === 'refunded' ? 'Revocada' : labels[row.state] ?? 'Requiere revisión'}{row.academic ? ' · PayPal TEST' : ''}</span>
+                  <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${row.state === 'active' ? 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300' : row.state === 'refunded' ? 'border-red-400/25 bg-red-400/10 text-red-300' : 'border-zinc-700 bg-zinc-800 text-zinc-300'}`}>{row.academic && row.state === 'refunded' ? 'Revocada' : labels[row.state] ?? 'Requiere revisión'}{row.academic ? ' · PayPal TEST' : row.payment_environment === 'TEST' ? ' · Webpay TEST' : row.payment_environment === 'LIVE' ? ' · Webpay' : ' · Webpay (ambiente no informado)'}</span>
                 </div>
                 <div className="min-w-0 sm:text-right">
-                  <p className="text-xs text-zinc-400">{row.academic ? 'Importe ficticio (TEST)' : 'Importe contratado'}</p>
+                  <p className="text-xs text-zinc-400">{row.academic || row.payment_environment === 'TEST' ? 'Importe ficticio (TEST)' : 'Importe contratado'}</p>
                   <p className="break-words text-xl font-bold tabular-nums text-amber-300">{amountLabel(row.amount_clp)}</p>
                 </div>
               </div>
@@ -241,7 +241,7 @@ export function SubscriptionHistoryDDPB62({ ownerId, producer = false, academicR
     {!loading && !error && sourceErrors.length === 0 && rows.length === 0 && <p className="text-zinc-400">No hay operaciones para mostrar.</p>}
     {rows.map(item => <article key={item.key} className="rounded-xl border border-zinc-800 p-4 space-y-3">
       {item.kind === 'standard' ? <>
-        <p className="text-xs font-semibold text-zinc-400">Registro estándar de suscripción</p>
+        <p className="text-xs font-semibold text-amber-300">{item.row.payment_environment === 'TEST' ? 'Webpay Plus · TEST' : item.row.payment_environment === 'LIVE' ? 'Webpay (Transbank)' : 'Webpay · Ambiente no informado'}</p>
         <ContractDetails row={item.row}/>
         <div className="flex flex-wrap gap-2">{item.row.period && item.row.amount_clp !== null && <button type="button" disabled={busy} onClick={() => void act(item.row, false)} className={buttonClass}>Ver comprobante</button>}{item.row.can_recover && item.row.state !== 'refunded' && <button type="button" disabled={busy} onClick={() => void act(item.row, true)} className={buttonClass}>Recuperar pago</button>}</div>
       </> : item.kind === 'academic' ? <>

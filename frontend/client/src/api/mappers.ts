@@ -207,6 +207,7 @@ export function mapLicense(d: DLicense): import('../types').LicenseContract {
   const producer = d.track.usuario;
   return {
     recordType: classifyLicenseRecord(d),
+    paymentEnvironment: d.payment_environment === 'TEST' || d.payment_environment === 'LIVE' ? d.payment_environment : 'UNKNOWN',
     verified: d.verified === true,
     licenseCode: d.license_code,
     verificationHash: `HMAC-SHA256:${d.verification_hash}`,

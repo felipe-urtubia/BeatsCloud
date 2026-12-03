@@ -53,6 +53,7 @@ export type SubscriptionPaymentState =
   | 'review';
 
 export interface SubscriptionPayment {
+  payment_environment?: 'TEST' | 'LIVE' | 'UNKNOWN';
   transaction_id: number;
   subscription_id: number;
   reference: string;

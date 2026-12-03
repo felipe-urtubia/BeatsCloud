@@ -207,6 +207,28 @@ class LicenseServiceTests(TestCase):
 
         self.assertEqual(Licencia.objects.count(), 0)
 
+    def test_api_preserves_webpay_test_origin_and_signature(self):
+        order = WebpayTransaction.objects.create(
+            user=self.orden.user,
+            buy_order="orden-d10-origin-test",
+            session_id=self.orden.session_id,
+            amount=self.orden.amount,
+            status=self.orden.status,
+            fulfilled_at=self.orden.fulfilled_at,
+            cart_snapshot=self.orden.cart_snapshot,
+            payment_environment="TEST",
+            payment_merchant_fingerprint="a" * 64,
+        )
+        license, _ = issue_license_for_purchase(self.compra, order)
+        self.client.force_login(self.compra.usuario.user)
+        result = self.client.get(f"/api/track/{self.compra.track_id}/license/")
+        self.assertEqual(result.status_code, 200)
+        data = result.json()
+        self.assertEqual(data["payment_environment"], "TEST")
+        self.assertEqual(data["verification_hash"], license.verification_hash)
+        self.assertEqual(data["license_code"], license.license_code)
+        self.assertNotIn("payment_merchant_fingerprint", data)
+
     def test_api_devuelve_licencia_persistente(self):
         licencia, _ = self.emitir()
         self.client.force_login(self.compra.usuario.user)

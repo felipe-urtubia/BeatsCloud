@@ -11,7 +11,7 @@ export function MembershipReceiptModal({source,onClose}:{source:MembershipReceip
   return createPortal(<div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-6">
     <section role="dialog" aria-modal="true" aria-label="Comprobante de contratación" className="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-3xl border border-[#232a3d] bg-[#0c0e15] text-zinc-200 shadow-2xl">
       <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[#1b2030] bg-[#0e111a] px-5 py-4">
-        <h3 className="text-xs font-mono font-black uppercase">Comprobante de contratación{v.academic?' TEST':''} · BeatsCloud</h3>
+        <h3 className="text-xs font-mono font-black uppercase">Comprobante de contratación{v.test?' TEST':''} · BeatsCloud</h3>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="flex items-center gap-2 rounded-xl bg-zinc-800 px-3 py-2 text-xs font-bold" onClick={()=>printReceipt(title,membershipReceiptText(v))}><Printer className="h-4 w-4"/> Imprimir PDF</button>
           <button type="button" className="flex items-center gap-2 rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-zinc-950" onClick={()=>downloadReceipt(membershipReceiptText(v),'BeatsCloud_Membresia_'+v.reference.replace(/[^A-Za-z0-9_-]/g,'_')+'.txt')}><Download className="h-4 w-4"/> Descargar comprobante</button>

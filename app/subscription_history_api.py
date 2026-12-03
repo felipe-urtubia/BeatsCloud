@@ -162,6 +162,7 @@ def _payment_row(payment, now, period=None):
         "transaction_id": payment.pk,
         "subscription_id": payment.suscripcion_id,
         "reference": payment.buy_order,
+        "payment_environment": payment.payment_environment,
         "amount_clp": _amount(payment),
         "state": state,
         "created_at": _date(payment.timestamp),

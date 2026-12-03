@@ -1666,6 +1666,7 @@ def license_api(request, track_id):
             "buyer": buyer,
             "verified": True,
             "record_type": "paid_license",
+            "payment_environment": orden.payment_environment,
         })
 
     # El origen historico prevalece sobre el precio actual.

@@ -121,6 +121,7 @@ export interface CartItem {
 
 // Modelos alineados con la BD Django original (HistorialVenta, HistorialCompra, WebpayTransaction)
 export interface LicenseContract {
+  paymentEnvironment?: 'TEST' | 'LIVE' | 'UNKNOWN';
   recordType?: 'paid_license' | 'legacy_free_receipt' | 'demo';
   verified?: boolean;
   licenseCode: string; // Ej: LIC-BC-541209

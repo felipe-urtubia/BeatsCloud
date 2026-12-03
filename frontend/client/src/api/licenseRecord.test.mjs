@@ -61,3 +61,14 @@ test('solo licencia comercial confirmada muestra firma', () => {
     false,
   );
 });
+
+test('Webpay TEST conserva firma y codigo sin afirmar licencia comercial',()=>{
+  const view=licensePresentation('paid_license',true,'TEST');
+  assert.match(view.title,/TEST/);assert.match(view.status,/TEST/);assert.equal(view.showHash,true);
+  assert.doesNotMatch(view.title,/comercial/);
+  assert.match(licensePresentation('paid_license',true,'LIVE').title,/comercial/);
+  for(const environment of [undefined,'UNKNOWN','invalid']){
+    const old=licensePresentation('paid_license',true,environment);
+    assert.doesNotMatch(old.title,/comercial|TEST/);assert.equal(old.showHash,true);
+  }
+});

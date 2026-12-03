@@ -89,6 +89,21 @@ class SubscriptionHistoryApiTests(TestCase):
 
         self.client.force_login(self.producer)
 
+    def test_payment_environment_is_original_and_private(self):
+        for env in ("TEST", "LIVE"):
+            payment = self.create_payment(
+                "origin-" + env,
+                payment_environment=env,
+                payment_merchant_fingerprint="a" * 64,
+            )
+            receipt = self.get(self.receipt, {"transaction_id": payment.pk})
+            self.assertEqual(receipt.status_code, 200)
+            self.assertEqual(receipt.json()["receipt"]["payment_environment"], env)
+            self.assertNotIn("payment_merchant_fingerprint", receipt.json()["receipt"])
+        rows = self.get(self.history).json()["payments"]
+        self.assertEqual({r["reference"]: r["payment_environment"] for r in rows},
+                         {"history-001": "UNKNOWN", "origin-TEST": "TEST", "origin-LIVE": "LIVE"})
+
     def test_history_is_private(self):
 
         self.create_payment("history-other", user=self.other)

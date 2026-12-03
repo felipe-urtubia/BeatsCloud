@@ -188,6 +188,7 @@ export interface DSuscripcion extends DSubscriptionPlanInput {
 }
 
 export interface DLicense {
+  payment_environment?: 'TEST' | 'LIVE' | 'UNKNOWN';
   record_type: 'paid_license' | 'legacy_free_receipt';
   verified: boolean;
   license_code: string;

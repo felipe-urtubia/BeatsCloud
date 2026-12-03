@@ -32,14 +32,15 @@ export const LicenseCertificateModal: React.FC<LicenseCertificateModalProps> = (
   if (!isOpen || (!traditionalContract && !academic)) return null;
 
   const contract = academic ?? traditionalContract!;
+  const webpayTest = traditionalContract?.recordType === 'paid_license' && traditionalContract.verified === true && traditionalContract.paymentEnvironment === 'TEST';
   const presentation = academic ? {
     title: 'Comprobante de compra TEST',
     status: 'Verificado por el servidor · TEST',
     showHash: true,
     official: false,
-  } : licensePresentation(traditionalContract?.recordType, traditionalContract?.verified);
+  } : licensePresentation(traditionalContract?.recordType, traditionalContract?.verified, traditionalContract?.paymentEnvironment);
   const provider = academic ? 'PayPal Sandbox' :
-    traditionalContract?.recordType === 'paid_license' ? 'Webpay (Transbank)' : null;
+    traditionalContract?.recordType === 'paid_license' ? (webpayTest ? 'Webpay Plus · TEST' : 'Webpay (Transbank)') : null;
   const usd = academic ? new Intl.NumberFormat('en-US', {
     style: 'currency', currency: 'USD'
   }).format(academic.amountMinor / 100) : null;
@@ -72,6 +73,7 @@ export const LicenseCertificateModal: React.FC<LicenseCertificateModalProps> = (
 ${presentation.title} - BeatsCloud
 Estado: ${presentation.status}
 ${provider ? `Método de pago: ${provider}` : ''}
+${webpayTest ? `Ambiente: TEST\n${academicNotice}` : ''}
 ${academic ? `Ambiente: TEST\nTotal orden: $${academic.orderAmountClp.toLocaleString('es-CL')} CLP\nTotal orden USD: ${usd}\n${academicNotice}` : ''}
 
 Código de registro: ${displayCode}
@@ -156,7 +158,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
                 <div>
                   <div className="flex flex-wrap items-center gap-2 justify-center sm:justify-start">
                     <span className="text-[10px] font-mono font-bold tracking-widest uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-md">
-                      {academic ? 'Confirmado TEST' : 'Compra registrada'}
+                      {academic || webpayTest ? 'Confirmado TEST' : 'Compra registrada'}
                     </span>
                     <span className="text-[10px] font-mono text-zinc-400">
                       Registro de BeatsCloud
@@ -168,7 +170,7 @@ por sí solo condiciones de licencia ni sustituye un contrato legal.
                   <p className="text-xs text-zinc-400 mt-0.5">
                     Resumen informativo de los datos de compra registrados en BeatsCloud.
                     {provider && <span className="block mt-1 font-bold text-amber-300">Método de pago: {provider}</span>}
-                    {academic && <span className="block mt-1 text-amber-200">{academicNotice}</span>}
+                    {(academic || webpayTest) && <span className="block mt-1 text-amber-200">{academicNotice}</span>}
                   </p>
                 </div>
               </div>
